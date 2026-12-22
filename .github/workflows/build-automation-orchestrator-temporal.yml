@@ -1,0 +1,47 @@
+name: build-automation-orchestrator-temporal
+
+on:
+  workflow_dispatch:
+    inputs:
+      server-version:
+        description: 'Temporal Server git tag'
+        required: true
+        default: 'v1.25.2'
+      cli-version:
+        description: 'Temporal CLI git tag'
+        required: true
+        default: 'v1.5.1'
+      tag:
+        description: 'Image tag (defaults to server-version without leading v if empty)'
+        required: false
+        default: ''
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install QEMU static binaries
+        uses: docker/setup-qemu-action@v4.4.0
+
+      - name: Configure Buildkit
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Checkout project
+        uses: actions/checkout@v7
+
+      - name: Authenticate with Quay.io
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_ROBOT_TOKEN }}
+
+      - name: Build image
+        env:
+          TEMPORAL_SERVER_VERSION: ${{ github.event.inputs.server-version }}
+          TEMPORAL_CLI_VERSION: ${{ github.event.inputs.cli-version }}
+          IMAGE_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          cd images/automation-orchestrator-temporal && \
+          chmod +x build.sh scripts/entrypoint.sh scripts/register-namespace.sh && \
+          ./build.sh --no-cache --push

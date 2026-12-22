@@ -1,0 +1,104 @@
+# Minimal dev/test PostgreSQL + DB secrets for AutomationOrchestrator.
+#
+# The Automation Orchestrator operator does NOT provision PostgreSQL. It requires
+# an external PostgreSQL instance with separate backend (`orchestrator`) and
+# Temporal (`temporal` + `temporal_visibility`) databases, plus two Secrets
+# containing keys `database`, `username`, and `password`.
+#
+# For production, replace this with a managed/HA PostgreSQL with TLS enabled and
+# update `spec.postgres.sslMode` + `caCertSecretRef` in ao-sample.yaml.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ao-pg-init
+data:
+  init.sql: |
+    CREATE DATABASE temporal;
+    CREATE DATABASE temporal_visibility;
+    CREATE DATABASE execution_plane;
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ao-pg
+spec:
+  clusterIP: None
+  selector:
+    app: ao-pg
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ao-pg
+spec:
+  serviceName: ao-pg
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ao-pg
+  template:
+    metadata:
+      labels:
+        app: ao-pg
+    spec:
+      containers:
+        - name: postgres
+          image: docker.io/postgres:15
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: orchestrator
+            - name: POSTGRES_PASSWORD
+              value: change-me-in-production
+            - name: POSTGRES_DB
+              value: orchestrator
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "orchestrator"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: ao-pg-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backend-db-secret
+type: Opaque
+stringData:
+  database: orchestrator
+  username: orchestrator
+  password: change-me-in-production
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: temporal-db-secret
+type: Opaque
+stringData:
+  database: temporal
+  username: orchestrator
+  password: change-me-in-production

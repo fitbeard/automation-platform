@@ -1,0 +1,33 @@
+{{- if .Values.leaderElect }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "automation-orchestrator.fullname" . }}-leader-election-role
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+rules:
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  verbs: [create, get, list, update, watch, delete]
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [create, get, list, update, watch, delete]
+- apiGroups: ["", events.k8s.io]
+  resources: [events]
+  verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "automation-orchestrator.fullname" . }}-leader-election-rolebinding
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "automation-orchestrator.fullname" . }}-leader-election-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "automation-orchestrator.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

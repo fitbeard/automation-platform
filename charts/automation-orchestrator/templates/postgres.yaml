@@ -1,0 +1,173 @@
+{{- if .Values.postgres.enabled }}
+{{- $pgNs := include "automation-orchestrator.postgresNamespace" . }}
+{{- $pgName := include "automation-orchestrator.postgresName" . }}
+{{- $pgUser := .Values.postgres.auth.username }}
+{{- $backendSecretName := .Values.postgres.secrets.backendSecretName }}
+{{- $existingSecret := lookup "v1" "Secret" $pgNs $backendSecretName }}
+{{- $pgPass := .Values.postgres.auth.password }}
+{{- if not $pgPass }}
+  {{- if and $existingSecret (hasKey $existingSecret.data "password") }}
+    {{- $pgPass = index $existingSecret.data "password" | b64dec }}
+  {{- else }}
+    {{- $pgPass = randAlphaNum 24 }}
+  {{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $pgName }}-init
+  namespace: {{ $pgNs }}
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+data:
+  init.sql: |
+    CREATE DATABASE {{ .Values.postgres.databases.temporal }};
+    CREATE DATABASE {{ .Values.postgres.databases.temporalVisibility }};
+    CREATE DATABASE {{ .Values.postgres.databases.executionPlane }};
+{{- if .Values.postgres.secrets.create }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $backendSecretName }}
+  namespace: {{ $pgNs }}
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+type: Opaque
+stringData:
+  database: {{ .Values.postgres.databases.backend | quote }}
+  username: {{ $pgUser | quote }}
+  password: {{ $pgPass | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.postgres.secrets.temporalSecretName }}
+  namespace: {{ $pgNs }}
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+type: Opaque
+stringData:
+  database: {{ .Values.postgres.databases.temporal | quote }}
+  username: {{ $pgUser | quote }}
+  password: {{ $pgPass | quote }}
+{{- if .Values.postgres.executionPlane.enabled }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.postgres.secrets.executionPlaneSecretName }}
+  namespace: {{ $pgNs }}
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+type: Opaque
+stringData:
+  database: {{ .Values.postgres.databases.executionPlane | quote }}
+  username: {{ $pgUser | quote }}
+  password: {{ $pgPass | quote }}
+{{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $pgName }}
+  namespace: {{ $pgNs }}
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  clusterIP: None
+  selector:
+    app: {{ $pgName }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $pgName }}
+  namespace: {{ $pgNs }}
+  labels:
+    {{- include "automation-orchestrator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: {{ $pgName }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $pgName }}
+  template:
+    metadata:
+      labels:
+        app: {{ $pgName }}
+        {{- include "automation-orchestrator.labels" . | nindent 8 }}
+        app.kubernetes.io/component: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          {{- with .Values.postgres.extraArgs }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: {{ $pgUser | quote }}
+            - name: POSTGRES_PASSWORD
+              {{- if .Values.postgres.secrets.create }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $backendSecretName }}
+                  key: password
+              {{- else }}
+              value: {{ $pgPass | quote }}
+              {{- end }}
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.databases.backend | quote }}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - {{ $pgUser | quote }}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          {{- with .Values.postgres.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: {{ $pgName }}-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.postgres.storage.storageClassName }}
+        storageClassName: {{ .Values.postgres.storage.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage.size }}
+{{- end }}
