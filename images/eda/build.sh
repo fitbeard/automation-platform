@@ -26,9 +26,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=extract-source-oci.sh
 . "${SCRIPT_DIR}/extract-source-oci.sh"
 
-EDA_SOURCE_IMAGE="${EDA_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform-27/eda-controller-rhel9:1794560971-source}"
+SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
+
+EDA_SOURCE_IMAGE="${EDA_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/eda-controller-rhel9:1794560971-source}"
 EDA_SOURCE_SUBPATH="aap-eda-controller"
-AP_UI_SOURCE_IMAGE="${AP_UI_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
+AP_UI_SOURCE_IMAGE="${AP_UI_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
 AP_UI_SOURCE_SUBPATH="aap-ui"
 
 # Scratch extraction dirs (wiped each run)
@@ -283,6 +287,7 @@ echo ""
 # -------------------------------------------------------------------
 EDA_BUILDX_ARGS=(
     -f "${SCRIPT_DIR}/Dockerfile"
+    --build-arg "BASE_IMAGE=${BASE_IMAGE}"
     --build-arg VERSION="${VERSION}"
     --build-arg DAB_COMMIT="${DAB_COMMIT}"
     -t "${EDA_IMAGE_NAME}:${EDA_IMAGE_TAG}"
@@ -325,6 +330,7 @@ echo ""
 # -------------------------------------------------------------------
 UI_BUILDX_ARGS=(
     -f "${SCRIPT_DIR}/Dockerfile.ui"
+    --build-arg "BASE_IMAGE=${BASE_IMAGE}"
     -t "${UI_IMAGE_NAME}:${UI_IMAGE_TAG}"
 )
 

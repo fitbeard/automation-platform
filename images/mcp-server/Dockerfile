@@ -2,7 +2,9 @@
 ### aap-mcp-server
 ###
 
-FROM docker.io/rockylinux/rockylinux:9-minimal AS dumb_init_build
+ARG BASE_IMAGE=docker.io/rockylinux/rockylinux:9-minimal
+
+FROM ${BASE_IMAGE} AS dumb_init_build
 USER root
 RUN microdnf install --setopt=install_weak_deps=0 --nodocs -y gcc \
     && microdnf clean all
@@ -10,7 +12,7 @@ COPY deps/dumb-init /deps/dumb-init
 WORKDIR /deps/dumb-init
 RUN gcc -std=gnu99 -O2 -g -o dumb-init dumb-init.c
 
-FROM docker.io/rockylinux/rockylinux:9-minimal AS builder
+FROM ${BASE_IMAGE} AS builder
 USER root
 RUN microdnf module enable -y nodejs:22 \
     && microdnf install --setopt=install_weak_deps=0 --nodocs -y nodejs npm \
@@ -36,7 +38,7 @@ RUN npm run build
 # deps pacote/sigstore/picomatch carried the only remaining npm highs).
 RUN npm prune --omit=dev
 
-FROM docker.io/rockylinux/rockylinux:9-minimal
+FROM ${BASE_IMAGE}
 USER root
 # No `npm` in the runtime image — the app is started with `node dist/index.js`
 # and its production node_modules is copied from the builder, so the npm CLI

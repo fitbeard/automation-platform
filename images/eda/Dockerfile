@@ -3,7 +3,9 @@
 ### Based on tools/docker/Dockerfile from the eda-server repo.
 ###
 
-FROM docker.io/rockylinux/rockylinux:9 AS builder
+ARG BASE_IMAGE=docker.io/rockylinux/rockylinux:9
+
+FROM ${BASE_IMAGE} AS builder
 
 ARG PYTHON_BIN="python3.12"
 ARG USER_ID=1001
@@ -129,7 +131,7 @@ RUN EDA_SECRET_KEY=placeholder EDA_DB_HOST=placeholder \
 # =============================================================================
 # Runtime stage
 # =============================================================================
-FROM docker.io/rockylinux/rockylinux:9
+FROM ${BASE_IMAGE}
 
 ARG PYTHON_BIN="python3.12"
 ARG USER_ID=1001

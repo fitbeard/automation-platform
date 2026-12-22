@@ -7,6 +7,10 @@ on:
         description: 'Set image tag'
         required: true
         default: '27.0.0'
+      source-registry:
+        description: 'Source OCI registry host (override for air-gapped mirrors)'
+        required: false
+        default: 'registry.redhat.io'
 
 jobs:
   image:
@@ -31,11 +35,13 @@ jobs:
       - name: Authenticate with source registry
         uses: docker/login-action@v4.8.0
         with:
-          registry: registry.redhat.io
+          registry: ${{ github.event.inputs.source-registry || 'registry.redhat.io' }}
           username: ${{ secrets.VENDOR_ID }}
           password: ${{ secrets.VENDOR_SECRET }}
 
       - name: Build image
+        env:
+          SOURCE_REGISTRY: ${{ github.event.inputs.source-registry || 'registry.redhat.io' }}
         run: |
           cd images/awx && \
           chmod +x build.sh && \

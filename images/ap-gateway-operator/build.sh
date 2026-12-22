@@ -50,7 +50,9 @@ SRC_DIR="${SCRIPT_DIR}/src"
 # the verbatim CRDs. Pull it locally first (registry.redhat.io auth).
 # shellcheck source=extract-source-oci.sh
 . "${SCRIPT_DIR}/extract-source-oci.sh"
-GATEWAY_OP_SOURCE_IMAGE="${GATEWAY_OP_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform-27/gateway-rhel9-operator:2.7-1794275922-source}"
+SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
+QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
+GATEWAY_OP_SOURCE_IMAGE="${GATEWAY_OP_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9-operator:2.7-1794275922-source}"
 GATEWAY_OP_SUBPATH="aap-gateway-operator"
 REGISTRY_HOST="${GATEWAY_OP_SOURCE_IMAGE%%/*}"
 GATEWAY_OP_EXTRACT_DIR="${SCRIPT_DIR}/.src-extract"
@@ -60,6 +62,7 @@ GATEWAY_OP_EXTRACT_DIR="${SCRIPT_DIR}/.src-extract"
 # So we keep its NATIVE v1.40.0 — pinning v1.42.3 (microdnf, no dnf) breaks the
 # build (exit 127). Native base per source = no pkg-manager swap.
 BASE_IMAGE_TAG="${BASE_IMAGE_TAG:-v1.40.0}"
+BASE_IMAGE="${BASE_IMAGE:-${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}}"
 
 RE_EXTRACT=0
 PREP_ONLY=0
@@ -111,7 +114,7 @@ else
     cp -a "${GW_OP_SRC}/." "$SRC_DIR/"
     # Pin the ansible-operator base image (the -source Dockerfile uses v1.40.0).
     if sed --version >/dev/null 2>&1; then SEDI=(sed -i); else SEDI=(sed -i ''); fi
-    "${SEDI[@]}" -E "s|(operator-framework/ansible-operator):v[0-9]+\.[0-9]+\.[0-9]+|\1:${BASE_IMAGE_TAG}|" "${SRC_DIR}/Dockerfile"
+    "${SEDI[@]}" -E "s|^FROM[[:space:]]+[^[:space:]]*operator-framework/ansible-operator:v[0-9]+\.[0-9]+\.[0-9]+|FROM ${BASE_IMAGE}|" "${SRC_DIR}/Dockerfile"
     echo "==> src/ ready ($(find "$SRC_DIR" -type f | wc -l | tr -d ' ') files); base $(grep -m1 '^FROM' "${SRC_DIR}/Dockerfile" | awk '{print $2}')"
 fi
 

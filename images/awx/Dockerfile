@@ -2,7 +2,9 @@
 ### with build_dev=false, kube_dev=false.
 ###
 
-FROM docker.io/rockylinux/rockylinux:9 AS builder
+ARG BASE_IMAGE=docker.io/rockylinux/rockylinux:9
+
+FROM ${BASE_IMAGE} AS builder
 
 ENV LANG="en_US.UTF-8"
 ENV LANGUAGE="en_US:en"
@@ -147,7 +149,7 @@ RUN AWX_MODE=defaults SKIP_SECRET_KEY_CHECK=yes SKIP_PG_VERSION_CHECK=yes AWX_SK
 RUN rm /tmp/requirements/requirements_git.credentials.txt
 
 # Final container(s)
-FROM docker.io/rockylinux/rockylinux:9
+FROM ${BASE_IMAGE}
 
 ENV LANG="en_US.UTF-8"
 ENV LANGUAGE="en_US:en"

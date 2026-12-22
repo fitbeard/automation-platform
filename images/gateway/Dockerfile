@@ -1,9 +1,10 @@
 ARG PYTHON=python3.12
+ARG BASE_IMAGE=docker.io/rockylinux/rockylinux:9
 
 # =============================================================================
 # UI Builder stage: build Platform UI (Vite SPA) from SRPM source
 # =============================================================================
-FROM docker.io/rockylinux/rockylinux:9 AS ui-builder
+FROM ${BASE_IMAGE} AS ui-builder
 
 # Use the distro-provided npm to bootstrap Node 20 LTS (required for Vite build)
 RUN dnf install -y nodejs && npm install -g n && n 20
@@ -27,7 +28,7 @@ RUN find /tmp/aap-ui/platform/dist -type f \( -name '*.js' -o -name '*.css' -o -
 # =============================================================================
 # Python Builder stage: install Python deps into a venv
 # =============================================================================
-FROM docker.io/rockylinux/rockylinux:9 AS builder
+FROM ${BASE_IMAGE} AS builder
 ARG PYTHON=python3.12
 
 ENV LANG=en_US.UTF-8
@@ -100,7 +101,7 @@ RUN cd /tmp/gateway-src && /opt/aap_gateway/venv/bin/pip --no-cache-dir install 
 # =============================================================================
 # Runtime stage
 # =============================================================================
-FROM docker.io/rockylinux/rockylinux:9
+FROM ${BASE_IMAGE}
 ARG PYTHON=python3.12
 
 # Full `dnf -y update` (not just --security): Rocky's security errata metadata is

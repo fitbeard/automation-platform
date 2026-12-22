@@ -7,7 +7,9 @@
 # =============================================================================
 # UI Builder stage: build EDA frontend (Vite SPA) from SRPM monorepo
 # =============================================================================
-FROM docker.io/rockylinux/rockylinux:9 AS ui-builder
+ARG BASE_IMAGE=docker.io/rockylinux/rockylinux:9
+
+FROM ${BASE_IMAGE} AS ui-builder
 
 # Node 20 LTS (required for Vite build)
 RUN dnf install -y nodejs && npm install -g n && n 20
@@ -24,7 +26,7 @@ RUN cd frontend/eda && NODE_OPTIONS=--max-old-space-size=8192 npx vite build
 # =============================================================================
 # Runtime stage: nginx serving the SPA
 # =============================================================================
-FROM docker.io/rockylinux/rockylinux:9
+FROM ${BASE_IMAGE}
 
 # Pull current Rocky 9 security errata before installing nginx so the resulting
 # image starts from a fully-patched base.

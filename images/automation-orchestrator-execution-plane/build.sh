@@ -8,12 +8,18 @@
 # schema, and speaks gRPC to nodes via the syntara-plugin-sdk protobuf contract.
 # Built from PUBLIC git pinned to the exact commit the vendor's ep "-source" OCI
 # was built from (recovered from its Cachi2 tarball name, verified public). The
-# clone's own repo-root Containerfile is used as-is (anonymous access-registry
-# bases). The cloned source stays in the gitignored src/.
+# clone's repo-root Containerfile is adapted at build time to use Rocky Linux 9
+# bases (rockylinux:9 builder -> rockylinux:9-minimal runtime, overridable via
+# BASE_REGISTRY / BUILDER_IMAGE / RUNTIME_IMAGE). The cloned source stays in
+# the gitignored src/.
 #
 # Usage:
 #   ./build.sh [--push|--platform <p>|--prep-only|--no-cache]
-# Env: IMAGE_NAME=... EP_SHA=... IMAGE_TAG=...
+# Env:
+#   IMAGE_NAME=...    EP_SHA=...   IMAGE_TAG=...
+#   BASE_REGISTRY=... (default: docker.io)
+#   BUILDER_IMAGE=... (default: ${BASE_REGISTRY}/rockylinux/rockylinux:9)
+#   RUNTIME_IMAGE=... (default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal)
 
 set -euo pipefail
 
@@ -37,6 +43,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/automation-orchestrator-execution-plane}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BUILDER_IMAGE="${BUILDER_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
+RUNTIME_IMAGE="${RUNTIME_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="ao-multiarch"
 CONTAINERFILE_SUBPATH="Containerfile"
@@ -50,6 +59,63 @@ git clone --quiet "$EP_URL" "$SRC_DIR"
 SHORT_SHA="$(cd "$SRC_DIR" && git rev-parse --short=8 HEAD)"
 IMAGE_TAG="${IMAGE_TAG:-$SHORT_SHA}"
 test -f "${SRC_DIR}/${CONTAINERFILE_SUBPATH}" || { echo "ERROR: ${CONTAINERFILE_SUBPATH} missing — upstream layout changed" >&2; exit 1; }
+echo "==> Rewriting cloned Containerfile to use Rocky Linux 9 bases and stripping vendor LABELs"
+python3 - "${SRC_DIR}/${CONTAINERFILE_SUBPATH}" <<'PY'
+import re, sys
+p = sys.argv[1]
+out, skip = [], False
+for line in open(p):
+    if skip:
+        s = line.strip()
+        if s and not s.startswith('#') and not line.rstrip('\r\n').endswith('\\'):
+            skip = False
+        continue
+    if re.match(r'^(?:ENV|ARG)\s+DESCRIPTION=|^LABEL\s+', line):
+        if line.rstrip('\r\n').endswith('\\'):
+            skip = True
+        continue
+    out.append(line)
+
+text = "".join(out)
+text, n_b_arg = re.subn(
+    r'(?m)^ARG\s+BUILDER_IMAGE=registry\.access\.redhat\.com/\S+\s*$',
+    'ARG BUILDER_IMAGE=docker.io/rockylinux/rockylinux:9\nARG RUNTIME_IMAGE=docker.io/rockylinux/rockylinux:9-minimal',
+    text,
+)
+if n_b_arg != 1:
+    raise SystemExit(f"ERROR: expected 1 BUILDER_IMAGE ARG in {p}, got {n_b_arg}")
+
+text, n_uv = re.subn(
+    r'(?m)^RUN \(command -v uv >/dev/null 2>&1 \|\| pip3\.12 install',
+    'RUN dnf install --setopt=install_weak_deps=0 --nodocs -y python3.12 python3.12-pip \\\n    && dnf clean all \\\n    && (command -v uv >/dev/null 2>&1 || pip3.12 install',
+    text,
+)
+if n_uv != 1:
+    raise SystemExit(f"ERROR: expected 1 uv install RUN in {p}, got {n_uv}")
+
+text, n_rt = re.subn(
+    r'(?m)^FROM\s+registry\.access\.redhat\.com/ubi9/ubi-minimal:\S+\s+AS\s+runtime\s*$',
+    'FROM ${RUNTIME_IMAGE} AS runtime',
+    text,
+)
+if n_rt != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime FROM in {p}, got {n_rt}")
+
+text = text.replace('microdnf --disableplugin=subscription-manager install', 'microdnf install')
+text, n_clean = re.subn(
+    r'(&&\s+microdnf clean all)',
+    '    && microdnf update --nodocs -y \\\n    \\1',
+    text,
+    count=1,
+)
+if n_clean != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime microdnf clean all in {p}, got {n_clean}")
+
+if "registry.access.redhat.com" in text:
+    raise SystemExit(f"ERROR: remaining registry.access.redhat.com reference in {p}")
+
+open(p, 'w').write(text)
+PY
 echo "==> Pinned: syntara-execution-plane $(cd "$SRC_DIR" && git log -1 --format='%h %ai - %s')"
 
 [[ $PREP_ONLY -eq 1 ]] && { echo "==> --prep-only: skipping docker build"; exit 0; }
@@ -59,6 +125,8 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:${IMAGE_TAG}"
     -t "${IMAGE_NAME}:latest"
     -f "${SRC_DIR}/${CONTAINERFILE_SUBPATH}"
+    --build-arg "BUILDER_IMAGE=${BUILDER_IMAGE}"
+    --build-arg "RUNTIME_IMAGE=${RUNTIME_IMAGE}"
     --label "name=${IMAGE_NAME}"
     --label "version=${IMAGE_TAG}"
     --label "vendor=Community"
