@@ -12,6 +12,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: ao-pg-init
+  namespace: ansible
 data:
   init.sql: |
     CREATE DATABASE temporal;
@@ -22,6 +23,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ao-pg
+  namespace: ansible
 spec:
   clusterIP: None
   selector:
@@ -35,6 +37,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: ao-pg
+  namespace: ansible
 spec:
   serviceName: ao-pg
   replicas: 1
@@ -87,6 +90,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: backend-db-secret
+  namespace: ansible
 type: Opaque
 stringData:
   database: orchestrator
@@ -97,6 +101,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: temporal-db-secret
+  namespace: ansible
 type: Opaque
 stringData:
   database: temporal

@@ -32,34 +32,42 @@ kubectl apply --server-side -f images/automation-orchestrator-operator/crds/
 
 ```bash
 helm upgrade --install ao charts/automation-orchestrator \
-  --namespace automation-orchestrator --create-namespace
+  --namespace ansible-operators --create-namespace
 ```
 
-**Or with opt-in bundled dev PostgreSQL in workload namespace `ao-demo`:**
+**Or with opt-in bundled dev PostgreSQL in workload namespace `ansible`:**
 
 ```bash
-kubectl create namespace ao-demo
+kubectl create namespace ansible --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install ao charts/automation-orchestrator \
-  --namespace automation-orchestrator --create-namespace \
+  --namespace ansible-operators --create-namespace \
   --set postgres.enabled=true \
-  --set postgres.namespace=ao-demo
+  --set postgres.namespace=ansible
 ```
 
-*(If you did not enable `postgres.enabled=true`, you can alternatively deploy the standalone dev Postgres example: `kubectl apply -n ao-demo -f images/automation-orchestrator-operator/deploy/postgres-dev.yaml`.)*
+*(If you did not enable `postgres.enabled=true`, you can alternatively deploy the standalone dev Postgres example: `kubectl apply -f images/automation-orchestrator-operator/deploy/postgres-dev.yaml`.)*
 
 ### 3. Apply the sample CR
 
-Apply the sample `AutomationOrchestrator` CR (pre-wired to `ao-pg.ao-demo.svc.cluster.local` + `backend-db-secret` + `temporal-db-secret`):
+Apply the sample `AutomationOrchestrator` CR (pre-wired to `namespace: ansible` and `ao-pg.ansible.svc.cluster.local` + `backend-db-secret` + `temporal-db-secret`):
 
 ```bash
-kubectl apply -n ao-demo -f images/automation-orchestrator-operator/deploy/ao-sample.yaml
+kubectl apply -f images/automation-orchestrator-operator/deploy/ao-sample.yaml
 ```
 
 ### 4. Watch reconciliation and get the initial password
 
 ```bash
-kubectl get automationorchestrator -n ao-demo
-kubectl get secret ao-initial-admin-password -n ao-demo -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl get automationorchestrator -n ansible
+kubectl get secret ao-initial-admin-password -n ansible -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+## Operator Logging
+
+The operator binary defaults to controller-runtime zap development mode (per-resource `DEBUG` logs on every reconcile). This chart defaults to `--zap-devel=false --zap-log-level=info --zap-encoder=console` via `logging.{devel,level,encoder}` in `values.yaml`. To temporarily re-enable debug logs:
+
+```bash
+helm upgrade ao charts/automation-orchestrator -n ansible-operators --reuse-values --set logging.level=debug
 ```
 
 ## Plain Kubernetes Ingress / Gateway API Note

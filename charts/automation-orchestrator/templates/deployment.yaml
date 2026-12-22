@@ -37,7 +37,14 @@ spec:
             - --leader-elect
             {{- end }}
             - --health-probe-bind-address=:8081
+            - --zap-devel={{ .Values.logging.devel }}
+            - --zap-log-level={{ .Values.logging.level }}
+            - --zap-encoder={{ .Values.logging.encoder }}
           env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: RELATED_IMAGE_BACKEND
               value: {{ .Values.relatedImages.backend | quote }}
             - name: RELATED_IMAGE_UI
