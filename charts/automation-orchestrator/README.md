@@ -18,13 +18,15 @@ For dev / quick-start clusters, you have two ways to provision an in-cluster Pos
 
 ## Quick Start
 
-1. Apply the CRD with server-side apply (the CRD exceeds the 256 KiB client-side annotation limit):
+### 1. Apply the CRD
+
+Apply the CRD with server-side apply (the CRD exceeds the 256 KiB client-side annotation limit):
 
 ```bash
 kubectl apply --server-side -f images/automation-orchestrator-operator/crds/
 ```
 
-2. Install the operator chart.
+### 2. Install the operator chart
 
 **Default (external PostgreSQL):**
 
@@ -45,13 +47,15 @@ helm upgrade --install ao charts/automation-orchestrator \
 
 *(If you did not enable `postgres.enabled=true`, you can alternatively deploy the standalone dev Postgres example: `kubectl apply -n ao-demo -f images/automation-orchestrator-operator/deploy/postgres-dev.yaml`.)*
 
-3. Apply the sample `AutomationOrchestrator` CR (pre-wired to `ao-pg.ao-demo.svc.cluster.local` + `backend-db-secret` + `temporal-db-secret`):
+### 3. Apply the sample CR
+
+Apply the sample `AutomationOrchestrator` CR (pre-wired to `ao-pg.ao-demo.svc.cluster.local` + `backend-db-secret` + `temporal-db-secret`):
 
 ```bash
 kubectl apply -n ao-demo -f images/automation-orchestrator-operator/deploy/ao-sample.yaml
 ```
 
-4. Watch reconciliation and retrieve the generated `admin` password:
+### 4. Watch reconciliation and get the initial password
 
 ```bash
 kubectl get automationorchestrator -n ao-demo
