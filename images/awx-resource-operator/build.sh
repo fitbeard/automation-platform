@@ -52,6 +52,9 @@
 #   RUNNER_IMAGE_NAME=... # default: quay.io/fitbeard/automation-platform/awx-resource-runner
 #   IMAGE_TAG=...         # default: 2.6-709
 #   BASELINE_COMMIT=...   # default: 3de78b38...
+#   QUAY_REGISTRY=...     # default: quay.io
+#   BASE_IMAGE=...        # optional override for operator FROM image
+#   RUNNER_BASE_IMAGE=... # optional override for runner FROM image (default: ${QUAY_REGISTRY}/fitbeard/automation-platform/awx-ee:latest)
 
 set -euo pipefail
 
@@ -98,6 +101,9 @@ for arg in "$@"; do
 done
 
 VERSION="${VERSION:-2.6-709}"
+QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
+BASE_IMAGE="${BASE_IMAGE:-}"
+RUNNER_BASE_IMAGE="${RUNNER_BASE_IMAGE:-${QUAY_REGISTRY}/fitbeard/automation-platform/awx-ee:latest}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/awx-resource-operator}"
 RUNNER_IMAGE_NAME="${RUNNER_IMAGE_NAME:-quay.io/fitbeard/automation-platform/awx-resource-runner}"
 IMAGE_TAG="${IMAGE_TAG:-$VERSION}"
@@ -147,6 +153,17 @@ if [[ -x "${SCRIPT_DIR}/patch.sh" ]]; then
 fi
 
 echo "==> src/ ready at $(cd "$SRC_DIR" && git rev-parse --short HEAD)"
+
+# Allow air-gapped registry/base overrides on operator & runner Dockerfiles
+if sed --version >/dev/null 2>&1; then SEDI=(sed -i); else SEDI=(sed -i ''); fi
+if [[ -n "${BASE_IMAGE}" ]]; then
+    "${SEDI[@]}" -E "s|^FROM[[:space:]]+[^[:space:]]+|FROM ${BASE_IMAGE}|" "${SRC_DIR}/Dockerfile"
+elif [[ "${QUAY_REGISTRY}" != "quay.io" ]]; then
+    "${SEDI[@]}" -E "s|^FROM[[:space:]]+quay\.io/|FROM ${QUAY_REGISTRY}/|" "${SRC_DIR}/Dockerfile"
+fi
+"${SEDI[@]}" -E "s|^FROM[[:space:]]+[^[:space:]]+|FROM ${RUNNER_BASE_IMAGE}|" "${SRC_DIR}/Dockerfile.runner"
+echo "==> Base images:"
+grep -m1 '^FROM' "${SRC_DIR}/Dockerfile" "${SRC_DIR}/Dockerfile.runner" | sed 's/^/    /'
 
 # --- Snapshot CRDs to ./crds/ ------------------------------------------------
 CRDS_OUT="${SCRIPT_DIR}/crds"

@@ -12,13 +12,12 @@
 # We build from PUBLIC git pinned to the exact commit the vendor's "-source" OCI
 # was built from (recovered from its Cachi2 source tarball name and verified to
 # exist in the public repo) — so no vendor registry/login is needed. The clone's
-# own build recipe (backend/containers/syntara/Containerfile) is used as-is: it
-# already supports local non-hermetic builds (falls through to `uv sync` when no
-# cachi2 prefetch is present) and builds from the anonymous access registry
-# (ubi9/python-312 builder -> ubi9/ubi-minimal runtime). BRANDING defaults to
-# false, i.e. upstream "Syntara" branding (no vendor overlay). The cloned source
-# (which carries the vendor's own image LABELs) stays in the gitignored src/ and
-# is never committed here.
+# own build recipe (backend/containers/syntara/Containerfile) is adapted at
+# build time to use Rocky Linux 9 bases (rockylinux:9 builder ->
+# rockylinux:9-minimal runtime, both overridable via BASE_REGISTRY /
+# BUILDER_IMAGE / RUNTIME_IMAGE). BRANDING defaults to false, i.e. upstream
+# "Syntara" branding (no vendor overlay). The cloned source stays in the
+# gitignored src/ and is never committed here.
 #
 # Usage:
 #   ./build.sh                          # local build for host arch
@@ -31,6 +30,9 @@
 #   IMAGE_NAME=...        # default: quay.io/fitbeard/automation-platform/automation-orchestrator-backend
 #   SYNTARA_SHA=...       # default: the pinned public commit
 #   IMAGE_TAG=...         # default: <short-sha>
+#   BASE_REGISTRY=...     # default: docker.io
+#   BUILDER_IMAGE=...     # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9
+#   RUNTIME_IMAGE=...     # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal
 
 set -euo pipefail
 
@@ -64,6 +66,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/automation-orchestrator-backend}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BUILDER_IMAGE="${BUILDER_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
+RUNTIME_IMAGE="${RUNTIME_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="ao-multiarch"
 CONTAINERFILE_SUBPATH="backend/containers/syntara/Containerfile"
@@ -94,7 +99,7 @@ test -f "${SRC_DIR}/${CONTAINERFILE_SUBPATH}" || {
     exit 1
 }
 
-echo "==> Stripping vendor LABEL block from cloned Containerfile"
+echo "==> Rewriting cloned Containerfile to use Rocky Linux 9 bases and stripping vendor LABELs"
 python3 - "${SRC_DIR}/${CONTAINERFILE_SUBPATH}" <<'PY'
 import re, sys
 p = sys.argv[1]
@@ -110,7 +115,49 @@ for line in open(p):
             skip = True
         continue
     out.append(line)
-open(p, 'w').writelines(out)
+
+text = "".join(out)
+text, n_b_arg = re.subn(
+    r'(?m)^ARG\s+BUILDER_IMAGE=registry\.access\.redhat\.com/\S+\s*$',
+    'ARG BUILDER_IMAGE=docker.io/rockylinux/rockylinux:9\nARG RUNTIME_IMAGE=docker.io/rockylinux/rockylinux:9-minimal',
+    text,
+)
+if n_b_arg != 1:
+    raise SystemExit(f"ERROR: expected 1 BUILDER_IMAGE ARG in {p}, got {n_b_arg}")
+
+# Rocky 9 full base needs CRB enabled for ninja-build plus python3.12 toolchain
+text, n_dnf = re.subn(
+    r'RUN dnf install --setopt=install_weak_deps=0 --nodocs -y \\',
+    lambda _: (
+        'RUN dnf install --enablerepo=crb --setopt=install_weak_deps=0 --nodocs -y \\\n'
+        '        python3.12 python3.12-pip python3.12-devel \\'
+    ),
+    text,
+)
+if n_dnf != 1:
+    raise SystemExit(f"ERROR: expected 1 builder dnf install in {p}, got {n_dnf}")
+
+text, n_rt = re.subn(
+    r'(?m)^FROM\s+registry\.access\.redhat\.com/ubi9/ubi-minimal:\S+\s*$',
+    'FROM ${RUNTIME_IMAGE}',
+    text,
+)
+if n_rt != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime FROM in {p}, got {n_rt}")
+
+text, n_clean = re.subn(
+    r'(&&\s+microdnf clean all)',
+    lambda m: '&& microdnf update --nodocs -y \\\n    ' + m.group(1),
+    text,
+    count=1,
+)
+if n_clean != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime microdnf clean all in {p}, got {n_clean}")
+
+if "registry.access.redhat.com" in text:
+    raise SystemExit(f"ERROR: remaining registry.access.redhat.com reference in {p}")
+
+open(p, 'w').write(text)
 PY
 
 echo "==> Pinned: syntara $(cd "$SRC_DIR" && git log -1 --format='%h %ai - %s')"
@@ -129,6 +176,8 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:latest"
     -f "${SRC_DIR}/${CONTAINERFILE_SUBPATH}"
     --build-arg "BRANDING=false"
+    --build-arg "BUILDER_IMAGE=${BUILDER_IMAGE}"
+    --build-arg "RUNTIME_IMAGE=${RUNTIME_IMAGE}"
     --label "name=${IMAGE_NAME}"
     --label "version=${IMAGE_TAG}"
     --label "vendor=Community"

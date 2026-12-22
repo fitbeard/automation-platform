@@ -25,6 +25,8 @@
 #   MCP_SERVER_SHA=...    # default: 1108adb... (newest SDK-v1 public main)
 #   DUMB_INIT_TAG=...     # default: v1.2.5
 #   IMAGE_TAG=...         # default: <short-sha>
+#   BASE_REGISTRY=...     # default: docker.io
+#   BASE_IMAGE=...        # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal
 
 set -euo pipefail
 
@@ -88,6 +90,8 @@ for arg in "$@"; do
 done
 
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/mcp-server}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="mcp-server-multiarch"
 
@@ -168,6 +172,7 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:${IMAGE_TAG}"
     -t "${IMAGE_NAME}:latest"
     -f "${SCRIPT_DIR}/Dockerfile"
+    --build-arg "BASE_IMAGE=${BASE_IMAGE}"
 )
 
 if [[ $PUSH -eq 1 ]]; then

@@ -9,7 +9,10 @@
 ### operator's runtime contract.
 ###
 
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.25 AS server-builder
+ARG GO_IMAGE=docker.io/library/golang:1.25
+ARG RUNTIME_IMAGE=docker.io/rockylinux/rockylinux:9-minimal
+
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server-builder
 
 ARG TARGETARCH
 
@@ -21,7 +24,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-
     && cp -r /workspace/schema /out/schema \
     && cp /workspace/LICENSE /out/LICENSE-temporal-server
 
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.25 AS cli-builder
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS cli-builder
 
 ARG TARGETARCH
 
@@ -31,7 +34,7 @@ COPY src/temporal-cli/ ./
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/temporal ./cmd/temporal \
     && cp /cli-build/LICENSE /out/LICENSE-temporal-cli
 
-FROM docker.io/rockylinux/rockylinux:9-minimal
+FROM ${RUNTIME_IMAGE}
 
 USER 0
 

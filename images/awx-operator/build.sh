@@ -33,7 +33,9 @@
 # Env overrides:
 #   IMAGE_NAME=...       # default: quay.io/fitbeard/automation-platform/awx-operator
 #   BASELINE_COMMIT=...  # default: devel HEAD pin below
-#   BASE_IMAGE_TAG=...   # default: v1.40.0 (ansible-operator base image)
+#   QUAY_REGISTRY=...    # default: quay.io
+#   BASE_IMAGE_TAG=...   # default: v1.42.3 (ansible-operator base image)
+#   BASE_IMAGE=...       # default: ${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}
 
 set -euo pipefail
 
@@ -56,7 +58,9 @@ BASELINE_COMMIT="${BASELINE_COMMIT:-023470e}"
 # no Dockerfile adaptation needed. (v1.40.0, the 2.7 downstream controller-op's
 # declared base, is full ubi with dnf/openssl and would need a microdnf->dnf
 # swap — handled below if ever pinned, but v1.42.3 is cleaner, so we use it.)
+QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
 BASE_IMAGE_TAG="${BASE_IMAGE_TAG:-v1.42.3}"
+BASE_IMAGE="${BASE_IMAGE:-${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}}"
 
 # No cherry-picks for 2.7. The 2.6 build carried 17 picks on top of the old
 # v1.36.1 baseline (7ead166c); ALL 17 are ancestors of the 2.7 devel-HEAD
@@ -130,9 +134,9 @@ done
 # already present). So when pinning a dnf-based tag we also swap the Dockerfile's
 # `microdnf` calls to `dnf` (which exists there), keeping the security-update +
 # openssl intent without failing on the missing microdnf.
-echo "==> Pinning base image: ansible-operator:${BASE_IMAGE_TAG}"
+echo "==> Pinning base image: ${BASE_IMAGE}"
 sedi() { if sed --version >/dev/null 2>&1; then sed -i "$@"; else sed -i '' "$@"; fi; }
-sedi -E "s|(operator-framework/ansible-operator):v[0-9]+\.[0-9]+\.[0-9]+|\1:${BASE_IMAGE_TAG}|" "${SRC_DIR}/Dockerfile"
+sedi -E "s|^FROM[[:space:]]+[^[:space:]]*operator-framework/ansible-operator:v[0-9]+\.[0-9]+\.[0-9]+|FROM ${BASE_IMAGE}|" "${SRC_DIR}/Dockerfile"
 if [[ "${BASE_IMAGE_TAG}" == "v1.40.0" ]]; then
     sedi 's/microdnf/dnf/g' "${SRC_DIR}/Dockerfile"
 fi

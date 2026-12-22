@@ -36,7 +36,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=extract-source-oci.sh
 . "${SCRIPT_DIR}/extract-source-oci.sh"
 
-GATEWAY_SOURCE_IMAGE="${GATEWAY_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
+SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
+
+GATEWAY_SOURCE_IMAGE="${GATEWAY_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
 GATEWAY_SOURCE_SUBPATH="aap-gateway"
 AAP_UI_SOURCE_SUBPATH="aap-ui"
 GATEWAY_EXTRACT_DIR="${SCRIPT_DIR}/.src-gateway"
@@ -666,6 +670,7 @@ echo ""
 # -------------------------------------------------------------------
 BUILDX_ARGS=(
     -f "${SCRIPT_DIR}/Dockerfile"
+    --build-arg "BASE_IMAGE=${BASE_IMAGE}"
     --build-arg VERSION="${VERSION}"
     --build-arg SETUPTOOLS_SCM_PRETEND_VERSION="${VERSION}"
     -t "${IMAGE_NAME}:${IMAGE_TAG}"

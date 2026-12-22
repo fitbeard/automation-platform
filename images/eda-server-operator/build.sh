@@ -34,8 +34,11 @@
 #
 # Env overrides:
 #   IMAGE_NAME=...       # default: quay.io/fitbeard/automation-platform/eda-server-operator
-#   IMAGE_TAG=...        # default: 2.6-1787258025
-#   BASELINE_COMMIT=...  # default: b72dbf05...
+#   IMAGE_TAG=...        # default: 2.7-1794591068.0
+#   BASELINE_COMMIT=...  # default: 9120da27dbd1
+#   QUAY_REGISTRY=...    # default: quay.io
+#   BASE_IMAGE_TAG=...   # default: v1.42.3
+#   BASE_IMAGE=...       # default: ${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}
 
 set -euo pipefail
 
@@ -56,7 +59,9 @@ UPSTREAM_URL="https://github.com/ansible/eda-server-operator"
 BASELINE_COMMIT="${BASELINE_COMMIT:-9120da27dbd1}"
 
 # ansible-operator base image (devel HEAD Dockerfile = v1.42.3, the native base).
+QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
 BASE_IMAGE_TAG="${BASE_IMAGE_TAG:-v1.42.3}"
+BASE_IMAGE="${BASE_IMAGE:-${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}}"
 
 # No cherry-picks for 2.7 — the baseline above contains them all.
 CHERRY_PICKS=()
@@ -113,9 +118,9 @@ git checkout --quiet "$BASELINE_COMMIT"
 
 # Pin the ansible-operator base image in the upstream Dockerfile (HEAD = v1.42.3,
 # its native base — ubi-minimal + microdnf; no adaptation needed).
-echo "==> Pinning base image: ansible-operator:${BASE_IMAGE_TAG}"
+echo "==> Pinning base image: ${BASE_IMAGE}"
 _sedi() { if sed --version >/dev/null 2>&1; then sed -i "$@"; else sed -i '' "$@"; fi; }
-_sedi -E "s|(operator-framework/ansible-operator):v[0-9]+\.[0-9]+\.[0-9]+|\1:${BASE_IMAGE_TAG}|" "${SRC_DIR}/Dockerfile"
+_sedi -E "s|^FROM[[:space:]]+[^[:space:]]*operator-framework/ansible-operator:v[0-9]+\.[0-9]+\.[0-9]+|FROM ${BASE_IMAGE}|" "${SRC_DIR}/Dockerfile"
 grep -m1 '^FROM' "${SRC_DIR}/Dockerfile" | sed 's/^/    /'
 
 echo "==> Applying ${#CHERRY_PICKS[@]} upstream cherry-picks:"

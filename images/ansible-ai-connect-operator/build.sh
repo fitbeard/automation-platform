@@ -60,8 +60,11 @@
 #
 # Env overrides:
 #   IMAGE_NAME=...       # default: quay.io/fitbeard/automation-platform/ansible-ai-connect-operator
-#   IMAGE_TAG=...        # default: 2.6-1787258025
-#   BASELINE_COMMIT=...  # default: 1e1d9cc... (last commit before v1.40 upgrade)
+#   IMAGE_TAG=...        # default: 2.7-1794591068.0
+#   BASELINE_COMMIT=...  # default: d65c4144...
+#   QUAY_REGISTRY=...    # default: quay.io
+#   BASE_IMAGE_TAG=...   # default: v1.42.3
+#   BASE_IMAGE=...       # default: ${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}
 
 set -euo pipefail
 
@@ -101,6 +104,9 @@ for arg in "$@"; do
 done
 
 VERSION="${VERSION:-2.7-1794591068.0}"
+QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
+BASE_IMAGE_TAG="${BASE_IMAGE_TAG:-v1.42.3}"
+BASE_IMAGE="${BASE_IMAGE:-${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/ansible-ai-connect-operator}"
 IMAGE_TAG="${IMAGE_TAG:-$VERSION}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
@@ -156,6 +162,12 @@ if [[ -x "${SCRIPT_DIR}/patch.sh" ]]; then
 fi
 
 echo "==> src/ ready at $(cd "$SRC_DIR" && git rev-parse --short HEAD)"
+
+# Pin / allow registry override for ansible-operator base image
+echo "==> Pinning base image: ${BASE_IMAGE}"
+if sed --version >/dev/null 2>&1; then SEDI=(sed -i); else SEDI=(sed -i ''); fi
+"${SEDI[@]}" -E "s|^FROM[[:space:]]+[^[:space:]]*operator-framework/ansible-operator:v[0-9]+\.[0-9]+\.[0-9]+|FROM ${BASE_IMAGE}|" "${SRC_DIR}/Dockerfile"
+grep -m1 '^FROM' "${SRC_DIR}/Dockerfile" | sed 's/^/    /'
 
 # --- Snapshot CRDs to ./crds/ ------------------------------------------------
 # Only the AnsibleMCPConnect CRD — we skip aiconnect.ansible.com (Lightspeed) and

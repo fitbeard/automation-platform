@@ -43,13 +43,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=extract-source-oci.sh
 . "${SCRIPT_DIR}/extract-source-oci.sh"
 
+# Registry overrides for air-gapped mirrors:
+#   SOURCE_REGISTRY=...   # default: registry.redhat.io (for -source OCI pulls)
+#   BASE_REGISTRY=...     # default: docker.io (for Rocky Linux 9 base image)
+#   BASE_IMAGE=...        # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9
+SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
+
 # Controller app source: materialized awx tree lives at <wrapper>/sources/tower
-AWX_SOURCE_IMAGE="${AWX_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform-27/controller-rhel9:4.8.14-1794542126-source}"
+AWX_SOURCE_IMAGE="${AWX_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/controller-rhel9:4.8.14-1794542126-source}"
 AWX_SOURCE_SUBPATH="sources/tower"
 
 # Shared platform UI (@ansible/ui): bundled only in the gateway "-source", at
 # <wrapper>/aap-ui. The controller "-source" ships no UI (headless since 2.5+).
-AAP_UI_SOURCE_IMAGE="${AAP_UI_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
+AAP_UI_SOURCE_IMAGE="${AAP_UI_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
 AAP_UI_SOURCE_SUBPATH="aap-ui"
 
 # Scratch dirs for the two extractions (wiped each run).
@@ -497,6 +505,7 @@ cd "${SCRIPT_DIR}"
 # -------------------------------------------------------------------
 BUILDX_ARGS=(
     -f "${SCRIPT_DIR}/Dockerfile"
+    --build-arg "BASE_IMAGE=${BASE_IMAGE}"
     --build-arg "VERSION=${VERSION}"
     --build-arg "SETUPTOOLS_SCM_PRETEND_VERSION=${VERSION}"
     --build-arg "DAB_PRETEND_VERSION=${DAB_PRETEND_VERSION}"

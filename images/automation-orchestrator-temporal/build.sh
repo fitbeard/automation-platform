@@ -25,6 +25,9 @@
 #   TEMPORAL_SERVER_VERSION=...  # default: v1.25.2
 #   TEMPORAL_CLI_VERSION=...     # default: v1.5.1
 #   IMAGE_TAG=...                # default: 1.25.2 (TEMPORAL_SERVER_VERSION without leading 'v')
+#   BASE_REGISTRY=...            # default: docker.io
+#   GO_IMAGE=...                 # default: ${BASE_REGISTRY}/library/golang:1.25
+#   RUNTIME_IMAGE=...            # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal
 
 set -euo pipefail
 
@@ -56,6 +59,9 @@ done
 
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/automation-orchestrator-temporal}"
 IMAGE_TAG="${IMAGE_TAG:-${TEMPORAL_SERVER_VERSION#v}}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+GO_IMAGE="${GO_IMAGE:-${BASE_REGISTRY}/library/golang:1.25}"
+RUNTIME_IMAGE="${RUNTIME_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="ao-multiarch"
 
@@ -86,6 +92,8 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:${IMAGE_TAG}"
     -t "${IMAGE_NAME}:latest"
     -f "${SCRIPT_DIR}/Dockerfile"
+    --build-arg "GO_IMAGE=${GO_IMAGE}"
+    --build-arg "RUNTIME_IMAGE=${RUNTIME_IMAGE}"
     --label "name=${IMAGE_NAME}"
     --label "version=${IMAGE_TAG}"
     --label "vendor=Community"

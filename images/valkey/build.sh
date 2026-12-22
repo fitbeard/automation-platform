@@ -13,15 +13,17 @@
 #   ./build.sh --no-cache               # force fresh docker build
 #
 # Env overrides:
-#   IMAGE_NAME=...  # default: quay.io/fitbeard/automation-platform/valkey
-#   IMAGE_TAG=...   # default: 8
-#   BASE_IMAGE=...  # default: quay.io/sclorg/valkey-8-c10s:c10s
+#   IMAGE_NAME=...     # default: quay.io/fitbeard/automation-platform/valkey
+#   IMAGE_TAG=...      # default: 8
+#   QUAY_REGISTRY=...  # default: quay.io
+#   BASE_IMAGE=...     # default: ${QUAY_REGISTRY}/sclorg/valkey-8-c10s:c10s
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-BASE_IMAGE="${BASE_IMAGE:-quay.io/sclorg/valkey-8-c10s:c10s}"
+QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
+BASE_IMAGE="${BASE_IMAGE:-${QUAY_REGISTRY}/sclorg/valkey-8-c10s:c10s}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/valkey}"
 IMAGE_TAG="${IMAGE_TAG:-8}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"

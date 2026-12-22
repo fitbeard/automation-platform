@@ -6,15 +6,20 @@
 # orchestration/syntara — the UI is frontend/packages/syntara-ui (React 19 / TS,
 # npm workspaces), served by nginx. Built from PUBLIC git pinned to the exact
 # commit the vendor's ui "-source" OCI was built from (same monorepo as the
-# backend). The clone's own recipe (frontend/packages/syntara-ui/Containerfile)
-# is used as-is: ubi9/nodejs-24 builder -> ubi9/nginx-124 runtime, both on the
-# anonymous access registry; BRANDING defaults to false (upstream Syntara). The
-# npm-workspace build needs the whole frontend/ tree as context. The cloned
-# source (carrying the vendor's own LABELs) stays in the gitignored src/.
+# backend). The clone's Containerfile is adapted at build time to use public
+# base images (node:24 builder -> rockylinux:9-minimal + nginx:1.26 runtime,
+# both overridable via BASE_REGISTRY / BUILDER_IMAGE / RUNTIME_IMAGE); BRANDING
+# defaults to false (upstream Syntara). The npm-workspace build needs the whole
+# frontend/ tree as context. The cloned source stays in the gitignored src/.
 #
 # Usage:
 #   ./build.sh [--push|--platform <p>|--prep-only|--no-cache]
-# Env: IMAGE_NAME=... SYNTARA_SHA=... IMAGE_TAG=... AP_NAME=... AP_SHORT_NAME=...
+# Env:
+#   IMAGE_NAME=...    SYNTARA_SHA=...   IMAGE_TAG=...
+#   AP_NAME=...       AP_SHORT_NAME=...
+#   BASE_REGISTRY=... (default: docker.io)
+#   BUILDER_IMAGE=... (default: ${BASE_REGISTRY}/library/node:24)
+#   RUNTIME_IMAGE=... (default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal)
 
 set -euo pipefail
 
@@ -41,6 +46,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/automation-orchestrator-ui}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BUILDER_IMAGE="${BUILDER_IMAGE:-${BASE_REGISTRY}/library/node:24}"
+RUNTIME_IMAGE="${RUNTIME_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="ao-multiarch"
 CONTAINERFILE_SUBPATH="frontend/packages/syntara-ui/Containerfile"
@@ -55,7 +63,8 @@ git clone --quiet "$SYNTARA_URL" "$SRC_DIR"
 SHORT_SHA="$(cd "$SRC_DIR" && git rev-parse --short=8 HEAD)"
 IMAGE_TAG="${IMAGE_TAG:-$SHORT_SHA}"
 test -f "${SRC_DIR}/${CONTAINERFILE_SUBPATH}" || { echo "ERROR: ${CONTAINERFILE_SUBPATH} missing — upstream layout changed" >&2; exit 1; }
-echo "==> Stripping vendor LABEL block from cloned Containerfile"
+echo "==> Rewriting cloned Containerfile to use Rocky/public bases and stripping vendor LABELs"
+cp "${SCRIPT_DIR}/nginx.conf" "${SRC_DIR}/frontend/packages/syntara-ui/nginx/nginx-base.conf"
 python3 - "${SRC_DIR}/${CONTAINERFILE_SUBPATH}" <<'PY'
 import re, sys
 p = sys.argv[1]
@@ -71,7 +80,47 @@ for line in open(p):
             skip = True
         continue
     out.append(line)
-open(p, 'w').writelines(out)
+
+text = "".join(out)
+text = "ARG BUILDER_IMAGE=docker.io/library/node:24\nARG RUNTIME_IMAGE=docker.io/rockylinux/rockylinux:9-minimal\n" + text
+
+text, n_build = re.subn(
+    r'(?m)^FROM\s+registry\.access\.redhat\.com/ubi9/nodejs-\S+\s+AS\s+builder\s*$',
+    'FROM ${BUILDER_IMAGE} AS builder',
+    text,
+)
+if n_build != 1:
+    raise SystemExit(f"ERROR: expected 1 nodejs builder FROM in {p}, got {n_build}")
+
+runtime_block = """FROM ${RUNTIME_IMAGE}
+
+USER 0
+
+RUN microdnf module reset -y nginx \\
+    && microdnf module enable -y nginx:1.26 \\
+    && microdnf install --setopt=install_weak_deps=0 --nodocs -y \\
+        nginx \\
+        gettext \\
+    && microdnf update --nodocs -y \\
+    && microdnf clean all \\
+    && mkdir -p /opt/app-root/src /opt/app-root/etc/nginx /opt/app-root/etc/nginx.default.d /var/log/nginx /var/lib/nginx \\
+    && chown -R 1001:0 /opt/app-root /var/log/nginx /var/lib/nginx \\
+    && chmod -R g=u /opt/app-root /var/log/nginx /var/lib/nginx
+
+COPY --chown=1001:0 packages/syntara-ui/nginx/nginx-base.conf /etc/nginx/nginx.conf"""
+
+text, n_rt = re.subn(
+    r'(?m)^FROM\s+registry\.access\.redhat\.com/ubi9/nginx-\S+\s*$',
+    runtime_block,
+    text,
+)
+if n_rt != 1:
+    raise SystemExit(f"ERROR: expected 1 nginx runtime FROM in {p}, got {n_rt}")
+
+if "registry.access.redhat.com" in text:
+    raise SystemExit(f"ERROR: remaining registry.access.redhat.com reference in {p}")
+
+open(p, 'w').write(text)
 PY
 echo "==> Applying AP logo and name debrand (${AP_SHORT_NAME} / ${AP_NAME})"
 python3 "${DEBRAND_DIR}/debrand.py" "${SRC_DIR}/frontend" "${DEBRAND_DIR}/ap-icon.svg" \
@@ -86,6 +135,8 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:latest"
     -f "${SRC_DIR}/${CONTAINERFILE_SUBPATH}"
     --build-arg "BRANDING=false"
+    --build-arg "BUILDER_IMAGE=${BUILDER_IMAGE}"
+    --build-arg "RUNTIME_IMAGE=${RUNTIME_IMAGE}"
     --label "name=${IMAGE_NAME}"
     --label "version=${IMAGE_TAG}"
     --label "vendor=Community"

@@ -15,13 +15,17 @@
 #   1. extract the Go source from the -source OCI (nested-OCI; see extractor)
 #   2. assert the source carries an OSS LICENSE (publish-only-opensource gate)
 #   3. snapshot the CRD to ./crds/
-#   4. docker build the clone's own Containerfile (go-toolset -> ubi9-minimal)
+#   4. rewrite Containerfile bases (golang:1.26 -> rockylinux:9-minimal) and docker build
 #
 # Usage:
 #   ./build.sh [--push|--platform <p>|--prep-only|--no-cache]
 # Env:
 #   IMAGE_NAME=...                 # default: quay.io/fitbeard/automation-platform/automation-orchestrator-operator
-#   OPERATOR_SOURCE_IMAGE=...      # default: the pinned 2026.8 -source
+#   SOURCE_REGISTRY=...            # default: registry.redhat.io (air-gapped mirror override for -source OCI)
+#   OPERATOR_SOURCE_IMAGE=...      # default: ${SOURCE_REGISTRY}/.../automation-orchestrator-rhel9-operator:2026.8-1793802659-source
+#   BASE_REGISTRY=...              # default: docker.io
+#   BUILDER_IMAGE=...              # default: ${BASE_REGISTRY}/library/golang:1.26
+#   RUNTIME_IMAGE=...              # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal
 #   VERSION=... / IMAGE_TAG=...    # default: 2026.8-1793802659.0
 
 set -euo pipefail
@@ -31,7 +35,11 @@ SRC_DIR="${SCRIPT_DIR}/src"
 # shellcheck source=extract-operator-source.sh
 . "${SCRIPT_DIR}/extract-operator-source.sh"
 
-OPERATOR_SOURCE_IMAGE="${OPERATOR_SOURCE_IMAGE:-registry.redhat.io/ansible-automation-platform/automation-orchestrator-rhel9-operator:2026.8-1793802659-source}"
+SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
+OPERATOR_SOURCE_IMAGE="${OPERATOR_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform/automation-orchestrator-rhel9-operator:2026.8-1793802659-source}"
+BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
+BUILDER_IMAGE="${BUILDER_IMAGE:-${BASE_REGISTRY}/library/golang:1.26}"
+RUNTIME_IMAGE="${RUNTIME_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
 VERSION="${VERSION:-2026.8-1793802659.0}"
 
 PUSH=0; PREP_ONLY=0; LOCAL_PLATFORM=""; NOC_ARG=""
@@ -84,8 +92,8 @@ rm -rf "$CRDS_OUT"; mkdir -p "$CRDS_OUT"
 cp "${OP_SRC}"/config/crd/bases/aap.ansible.com_*.yaml "$CRDS_OUT"/
 echo "==> CRDs ($(ls "$CRDS_OUT" | wc -l | tr -d ' ')): $(ls "$CRDS_OUT" | tr '\n' ' ')"
 
-# --- 3b. strip vendor LABEL block from extracted Containerfile --------------
-echo "==> Stripping vendor LABEL block from extracted Containerfile"
+# --- 3b. rewrite Containerfile bases + strip vendor LABEL block -------------
+echo "==> Rewriting extracted Containerfile to use Rocky/public bases and stripping vendor LABELs"
 python3 - "${OP_SRC}/Containerfile" <<'PY'
 import re, sys
 p = sys.argv[1]
@@ -101,7 +109,34 @@ for line in open(p):
             skip = True
         continue
     out.append(line)
-open(p, 'w').writelines(out)
+
+text = "".join(out)
+text = "ARG BUILDER_IMAGE=docker.io/library/golang:1.26\nARG RUNTIME_IMAGE=docker.io/rockylinux/rockylinux:9-minimal\n" + text
+
+text, n_build = re.subn(
+    r'(?m)^FROM\s+--platform=\$BUILDPLATFORM\s+registry\.access\.redhat\.com/\S+\s+AS\s+builder\s*$',
+    'FROM --platform=$BUILDPLATFORM ${BUILDER_IMAGE} AS builder',
+    text,
+)
+if n_build != 1:
+    raise SystemExit(f"ERROR: expected 1 go builder FROM in {p}, got {n_build}")
+
+runtime_block = """FROM ${RUNTIME_IMAGE}
+
+RUN microdnf update --nodocs -y && microdnf clean all"""
+
+text, n_rt = re.subn(
+    r'(?m)^FROM\s+registry\.access\.redhat\.com/\S+\s*$',
+    runtime_block,
+    text,
+)
+if n_rt != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime FROM in {p}, got {n_rt}")
+
+if "registry.access.redhat.com" in text:
+    raise SystemExit(f"ERROR: remaining registry.access.redhat.com reference in {p}")
+
+open(p, 'w').write(text)
 PY
 
 # --- 3c. replace hardcoded fallback Default*Image constants -----------------
@@ -142,6 +177,8 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:latest"
     -f "${OP_SRC}/Containerfile"
     --build-arg "CGO_ENABLED=0"
+    --build-arg "BUILDER_IMAGE=${BUILDER_IMAGE}"
+    --build-arg "RUNTIME_IMAGE=${RUNTIME_IMAGE}"
     --label "name=${IMAGE_NAME}"
     --label "version=${IMAGE_TAG}"
     --label "vendor=Community"
