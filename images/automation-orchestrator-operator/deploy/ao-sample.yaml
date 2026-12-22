@@ -3,25 +3,26 @@
 # Prerequisites:
 #   1. Apply CRD (must use --server-side because the CRD is >256 KiB):
 #        kubectl apply --server-side -f images/automation-orchestrator-operator/crds/
-#   2. Install operator chart:
+#   2. Install operator chart into ansible-operators:
 #        helm upgrade --install ao charts/automation-orchestrator \
-#          -n automation-orchestrator --create-namespace
-#   3. Provision PostgreSQL + DB secrets using one of:
+#          -n ansible-operators --create-namespace
+#   3. Provision PostgreSQL + DB secrets in the `ansible` namespace using one of:
 #        - External managed/HA PostgreSQL (default for production)
 #        - Opt-in bundled dev PostgreSQL via Helm:
-#            --set postgres.enabled=true --set postgres.namespace=ao-demo
+#            --set postgres.enabled=true --set postgres.namespace=ansible
 #        - Standalone manifest:
-#            kubectl apply -n ao-demo -f images/automation-orchestrator-operator/deploy/postgres-dev.yaml
+#            kubectl apply -f images/automation-orchestrator-operator/deploy/postgres-dev.yaml
 #
 # All other secrets (internal CA, per-component mTLS certs, JWT primary/backup,
 # secret-encryption-key, redis-password, initial-admin-password) are auto-generated
 # by the operator. Retrieve the initial admin password from:
-#   kubectl get secret ao-initial-admin-password -n <ns> -o jsonpath='{.data.password}' | base64 -d
+#   kubectl get secret ao-initial-admin-password -n ansible -o jsonpath='{.data.password}' | base64 -d
 ---
 apiVersion: aap.ansible.com/v1alpha1
 kind: AutomationOrchestrator
 metadata:
   name: ao
+  namespace: ansible
 spec:
   # On plain Kubernetes, do not use the default OpenShift `Route`:
   #   - `None`: no Ingress/Route created; ao-ui NetworkPolicy denies all ingress,
@@ -41,7 +42,7 @@ spec:
     replicas: 1
 
   postgres:
-    host: ao-pg.ao-demo.svc.cluster.local
+    host: ao-pg.ansible.svc.cluster.local
     port: 5432
     sslMode: disable
     backendDatabase:
@@ -65,6 +66,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-gateway-to-ao-ui
+  namespace: ansible
 spec:
   podSelector:
     matchLabels:
@@ -86,6 +88,7 @@ spec:
 # kind: HTTPRoute
 # metadata:
 #   name: ao
+#   namespace: ansible
 # spec:
 #   parentRefs:
 #     - name: gateway

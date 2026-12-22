@@ -39,6 +39,15 @@ replicas: 1
 # -- Leader election (keep on for HA; single replica is fine too)
 leaderElect: true
 
+# -- Operator logging configuration (controller-runtime zap flags).
+#    Upstream defaults to zap development mode (verbose DEBUG logs on every
+#    reconcile). Setting devel: false and level: info silences per-resource
+#    DEBUG noise while keeping reconcile summaries, warnings, and errors.
+logging:
+  devel: false
+  level: info        # debug | info | error (or integer verbosity)
+  encoder: console   # console | json
+
 nameOverride: ""
 fullnameOverride: ""
 
