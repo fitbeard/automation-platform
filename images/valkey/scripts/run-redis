@@ -1,0 +1,14 @@
+#!/bin/bash
+# Compatibility shim for workloads invoking SCL `run-redis` with REDIS_* env vars.
+set -eu
+
+if [ -n "${REDIS_PASSWORD+x}" ] && [ -z "${VALKEY_PASSWORD+x}" ]; then
+    export VALKEY_PASSWORD="${REDIS_PASSWORD}"
+    unset REDIS_PASSWORD
+fi
+
+if [ -n "${REDIS_CONF+x}" ]; then
+    export VALKEY_CONF="${REDIS_CONF}"
+fi
+
+exec /usr/bin/run-valkey "$@"

@@ -1,7 +1,8 @@
 ---
 exclude_paths:
   - .github
-  - images/awx-ee
+  - charts
+  - images
 
 warn_list:
   - no-handler

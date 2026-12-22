@@ -1,0 +1,85 @@
+# Default values for automation-orchestrator (operator).
+
+# -- Operator container image
+image:
+  repository: quay.io/fitbeard/automation-platform/automation-orchestrator-operator
+  tag: 2026.8-1793802659.0
+  pullPolicy: IfNotPresent
+
+# -- Pull secrets for private registries hosting the operator/component images
+imagePullSecrets: []
+
+# -- Component images the operator deploys, injected as RELATED_IMAGE_* env on the
+#    manager so an AutomationOrchestrator CR can be applied without restating image
+#    fields.
+#    - backend, ui, executionPlane, temporal: community rebuilds from public OSS
+#      upstream sources (Syntara Apache-2.0 / Temporal MIT).
+#    - redis: multi-arch (amd64 + arm64) non-root Valkey 8 (BSD-3-Clause) wrapper
+#      over quay.io/sclorg/valkey-8-c10s with redis-server/redis-cli/run-redis
+#      compatibility (numeric USER 1001 required by operator runAsNonRoot).
+relatedImages:
+  backend: quay.io/fitbeard/automation-platform/automation-orchestrator-backend:5d9ba6e1
+  ui: quay.io/fitbeard/automation-platform/automation-orchestrator-ui:5d9ba6e1
+  executionPlane: quay.io/fitbeard/automation-platform/automation-orchestrator-execution-plane:b4e41241
+  temporal: quay.io/fitbeard/automation-platform/automation-orchestrator-temporal:1.25.2
+  redis: quay.io/fitbeard/automation-platform/valkey:8
+
+# -- Manager resources (from config/manager)
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+
+# -- Replica count for the operator Deployment
+replicas: 1
+
+# -- Leader election (keep on for HA; single replica is fine too)
+leaderElect: true
+
+nameOverride: ""
+fullnameOverride: ""
+
+# -- Optional bundled PostgreSQL for dev/quick-start deployments.
+#    Default is DISABLED: production deployments should supply an external,
+#    TLS-enabled PostgreSQL instance and DB Secrets.
+#    Enable with `--set postgres.enabled=true` (and optionally
+#    `--set postgres.namespace=<workload-ns>` when the AutomationOrchestrator CR
+#    lives in a different namespace than the operator).
+postgres:
+  enabled: false
+  # Target namespace for Postgres StatefulSet, Service, ConfigMap, and DB Secrets.
+  # Empty defaults to the Helm release namespace.
+  namespace: ""
+  name: ao-pg
+  image:
+    repository: docker.io/library/postgres
+    tag: "15"
+    pullPolicy: IfNotPresent
+  auth:
+    username: orchestrator
+    # Leave empty to auto-generate (and preserve across upgrades via Helm lookup),
+    # or set an explicit password.
+    password: ""
+  databases:
+    backend: orchestrator
+    temporal: temporal
+    temporalVisibility: temporal_visibility
+    executionPlane: execution_plane
+  secrets:
+    create: true
+    backendSecretName: backend-db-secret
+    temporalSecretName: temporal-db-secret
+    executionPlaneSecretName: ao-execution-plane-database
+  # Set true to also create the Execution Plane DB Secret (the execution_plane
+  # database is always initialized in init.sql so EP can be opted into later).
+  executionPlane:
+    enabled: false
+  storage:
+    size: 2Gi
+    storageClassName: ""
+  resources: {}
+  # Extra postgres server args, e.g. ["-c", "max_connections=200"]
+  extraArgs: []

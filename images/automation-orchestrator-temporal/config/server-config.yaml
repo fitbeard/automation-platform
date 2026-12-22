@@ -1,0 +1,116 @@
+# Temporal Server Configuration (Bring-Your-Own PostgreSQL)
+#
+# Environment variables substituted via envsubst at container startup:
+#   TEMPORAL_DB_HOST, TEMPORAL_DB_PORT, TEMPORAL_DB_USER, TEMPORAL_DB_PWD
+#   TEMPORAL_DB_NAME (default: temporal)
+#   TEMPORAL_VISIBILITY_DB_NAME (default: temporal_visibility)
+#   TEMPORAL_BROADCAST_ADDRESS (default: 0.0.0.0)
+#   TEMPORAL_NUM_HISTORY_SHARDS (default: 4)
+#   TEMPORAL_DB_TLS_ENABLED (default: false)
+#   TEMPORAL_DB_TLS_CA_FILE, TEMPORAL_DB_TLS_CERT_FILE, TEMPORAL_DB_TLS_KEY_FILE
+#   TEMPORAL_DB_TLS_ENABLE_HOST_VERIFICATION (default: false)
+#   TEMPORAL_DB_TLS_SERVER_NAME
+
+log:
+  stdout: true
+  level: "info"
+
+persistence:
+  defaultStore: default
+  visibilityStore: visibility
+  numHistoryShards: ${TEMPORAL_NUM_HISTORY_SHARDS}
+  datastores:
+    default:
+      sql:
+        pluginName: "postgres12"
+        databaseName: "${TEMPORAL_DB_NAME}"
+        connectAddr: "${TEMPORAL_DB_HOST}:${TEMPORAL_DB_PORT}"
+        connectProtocol: "tcp"
+        user: "${TEMPORAL_DB_USER}"
+        password: "${TEMPORAL_DB_PWD}"
+        maxConnLifetime: "1h"
+        maxConns: 20
+        tls:
+          enabled: ${TEMPORAL_DB_TLS_ENABLED}
+          caFile: "${TEMPORAL_DB_TLS_CA_FILE}"
+          certFile: "${TEMPORAL_DB_TLS_CERT_FILE}"
+          keyFile: "${TEMPORAL_DB_TLS_KEY_FILE}"
+          enableHostVerification: ${TEMPORAL_DB_TLS_ENABLE_HOST_VERIFICATION}
+          serverName: "${TEMPORAL_DB_TLS_SERVER_NAME}"
+    visibility:
+      sql:
+        pluginName: "postgres12"
+        databaseName: "${TEMPORAL_VISIBILITY_DB_NAME}"
+        connectAddr: "${TEMPORAL_DB_HOST}:${TEMPORAL_DB_PORT}"
+        connectProtocol: "tcp"
+        user: "${TEMPORAL_DB_USER}"
+        password: "${TEMPORAL_DB_PWD}"
+        maxConnLifetime: "1h"
+        maxConns: 10
+        tls:
+          enabled: ${TEMPORAL_DB_TLS_ENABLED}
+          caFile: "${TEMPORAL_DB_TLS_CA_FILE}"
+          certFile: "${TEMPORAL_DB_TLS_CERT_FILE}"
+          keyFile: "${TEMPORAL_DB_TLS_KEY_FILE}"
+          enableHostVerification: ${TEMPORAL_DB_TLS_ENABLE_HOST_VERIFICATION}
+          serverName: "${TEMPORAL_DB_TLS_SERVER_NAME}"
+
+global:
+  membership:
+    maxJoinDuration: 30s
+    broadcastAddress: "${TEMPORAL_BROADCAST_ADDRESS}"
+
+services:
+  frontend:
+    rpc:
+      grpcPort: 7233
+      membershipPort: 6933
+      bindOnIP: "0.0.0.0"
+  internal-frontend:
+    rpc:
+      grpcPort: 7236
+      membershipPort: 6936
+      bindOnIP: "0.0.0.0"
+  matching:
+    rpc:
+      grpcPort: 7235
+      membershipPort: 6935
+      bindOnIP: "0.0.0.0"
+  history:
+    rpc:
+      grpcPort: 7234
+      membershipPort: 6934
+      bindOnIP: "0.0.0.0"
+  worker:
+    rpc:
+      grpcPort: 7239
+      membershipPort: 6939
+      bindOnIP: "0.0.0.0"
+
+clusterMetadata:
+  enableGlobalNamespace: false
+  failoverVersionIncrement: 10
+  masterClusterName: "active"
+  currentClusterName: "active"
+  clusterInformation:
+    active:
+      enabled: true
+      initialFailoverVersion: 1
+      rpcName: "frontend"
+      rpcAddress: "127.0.0.1:7233"
+
+dcRedirectionPolicy:
+  policy: "noop"
+
+archival:
+  history:
+    state: "disabled"
+  visibility:
+    state: "disabled"
+
+namespaceDefaults:
+  archival:
+    history:
+      state: "disabled"
+    visibility:
+      state: "disabled"

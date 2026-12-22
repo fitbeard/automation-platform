@@ -1,0 +1,17 @@
+apiVersion: v2
+name: automation-orchestrator
+description: |
+  Automation Orchestrator operator — a Go/Kubebuilder operator that reconciles
+  the AutomationOrchestrator CR (aap.ansible.com/v1alpha1) and deploys the
+  Temporal-durable, AI-agent workflow orchestration stack (backend, UI,
+  execution plane, Temporal, Redis). Built from open-source "Syntara"
+  (Apache-2.0). Tech-preview.
+
+  NOTE: by default this chart installs the OPERATOR only (external PostgreSQL
+  required). For dev/quick-start clusters, an optional bundled PostgreSQL
+  StatefulSet + DB Secrets can be enabled via `--set postgres.enabled=true`, or
+  deployed separately from images/automation-orchestrator-operator/deploy/.
+  The CRD is applied separately from images/automation-orchestrator-operator/crds/.
+type: application
+version: 0.1.0
+appVersion: "2026.8"
