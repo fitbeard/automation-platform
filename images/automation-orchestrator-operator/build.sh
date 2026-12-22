@@ -141,6 +141,7 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:${IMAGE_TAG}"
     -t "${IMAGE_NAME}:latest"
     -f "${OP_SRC}/Containerfile"
+    --build-arg "CGO_ENABLED=0"
     --label "name=${IMAGE_NAME}"
     --label "version=${IMAGE_TAG}"
     --label "vendor=Community"
