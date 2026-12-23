@@ -1,0 +1,39 @@
+From: Automation Platform Contributors
+Subject: [PATCH] rest_filters: fall back to accessible_pk_qs on legacy role_level names
+
+Upstream django-ansible-base commit 44544348 (#1128) prioritizes
+model.access_ids_qs() ahead of ResourceMixin.accessible_pk_qs() without
+falling back when access_ids_qs() raises RuntimeError.
+
+AWX 4.7.x and 4.8.x models expose BOTH access_ids_qs (expecting Django
+permission codenames such as add_notificationtemplate) and
+ResourceMixin.accessible_pk_qs (translating legacy *_role names such as
+notification_admin_role / admin_role), and the bundled UI still queries
+endpoints with ?role_level=notification_admin_role (GitHub issue #268).
+
+Fall back to accessible_pk_qs() on RuntimeError while preserving
+ParseError (HTTP 400) for genuinely invalid permission names.
+
+Drop this patch once upstream DAB restores fallback compatibility or AWX
+removes ResourceMixin / legacy *_role query filters.
+---
+ ansible_base/rest_filters/rest_framework/field_lookup_backend.py | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+--- a/ansible_base/rest_filters/rest_framework/field_lookup_backend.py
++++ b/ansible_base/rest_filters/rest_framework/field_lookup_backend.py
+@@ -254,7 +254,13 @@ class FieldLookupBackend(BaseFilterBackend):
+                         try:
+                             args.append(Q(pk__in=queryset.model.access_ids_qs(request.user, role_name)))
+                         except RuntimeError as e:
+-                            raise ParseError(str(e))
++                            if hasattr(queryset.model, 'accessible_pk_qs'):
++                                try:
++                                    args.append(Q(pk__in=queryset.model.accessible_pk_qs(request.user, role_name)))
++                                except (KeyError, RuntimeError):
++                                    raise ParseError(str(e))
++                            else:
++                                raise ParseError(str(e))
+                     elif hasattr(queryset.model, 'accessible_pk_qs'):
+                         args.append(Q(pk__in=queryset.model.accessible_pk_qs(request.user, role_name)))
+                     else:
