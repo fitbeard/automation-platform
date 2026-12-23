@@ -482,6 +482,10 @@ cp "${SCRIPT_DIR}/supervisor_web.conf"     _build/supervisor_web.conf
 cp "${SCRIPT_DIR}/supervisor_task.conf"    _build/supervisor_task.conf
 cp "${SCRIPT_DIR}/supervisor_rsyslog.conf" _build/supervisor_rsyslog.conf
 cp "${SCRIPT_DIR}/nginx.conf"              _build/nginx.conf
+if [ -d "${SCRIPT_DIR}/patches" ]; then
+    rm -rf _build/patches
+    cp -a "${SCRIPT_DIR}/patches" _build/patches
+fi
 echo "   Done."
 echo ""
 

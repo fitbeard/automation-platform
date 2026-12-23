@@ -141,6 +141,13 @@ RUN d="$(find /var/lib/awx/venv -type d -name awx_plugins | head -1)" && \
     find "$d" -name '*.py' -exec sed -i -E 's|([A-Z][a-z]+ )+Automation Platform|Automation Platform|g' {} + && \
     grep -q "'Automation Platform'" "$d/interfaces/_temporary_private_licensing_api.py"
 
+# Restore backward-compatible legacy role_level (*_role) filtering alongside DAB
+# RBAC permission codenames (issue #268) via images/awx/patches/0001-*.patch.
+RUN site_pkgs="$(dirname "$(find /var/lib/awx/venv/awx -type d -name ansible_base | head -1)")" && \
+    test -d "$site_pkgs/ansible_base" && \
+    patch --forward --batch -d "$site_pkgs" -p1 < /tmp/src/_build/patches/0001-dab-legacy-role-level-fallback.patch && \
+    /var/lib/awx/venv/awx/bin/python -m py_compile "$site_pkgs/ansible_base/rest_filters/rest_framework/field_lookup_backend.py"
+
 # Collect static files.
 # AWX_MODE=defaults bypasses the production settings assertion (no /etc/tower/ needed).
 # AWX_SKIP_CREDENTIAL_TYPES_DISCOVER=yes avoids DB-dependent credential type discovery.
