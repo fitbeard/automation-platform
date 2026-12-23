@@ -18,7 +18,7 @@ jobs:
           echo version=$(echo ${{ github.event.release.tag_name }} | sed 's/^v//') >> $GITHUB_OUTPUT
 
       - name: Build and publish collection
-        uses: artis3n/ansible_galaxy_collection@v3.0.0
+        uses: artis3n/ansible_galaxy_collection@v3.1.0
         with:
           api_key: "${{ secrets.ANSIBLE_GALAXY_API_KEY }}"
           galaxy_version: "${{ steps.galaxy_version.outputs.version }}"
