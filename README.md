@@ -44,7 +44,7 @@ metadata is still published as `fitbeard.awx`.
 | Path | Purpose |
 | --- | --- |
 | `roles/awx` | Installs and upgrades AWX with Docker Compose, nginx, Redis, Postgres, TLS, and Receptor support. |
-| `roles/eda` | Installs and upgrades Event-Driven Ansible with API, workers, UI, Redis, Postgres, and TLS. |
+| `roles/eda` | Installs and upgrades Event-Driven Ansible with API, workers, UI, Postgres, and TLS. |
 | `roles/gateway` | Installs and upgrades the Automation Platform Gateway and configures proxy/service resources. |
 | `roles/haproxy` | Runs a simple HAProxy test frontend with generated or raw backend pools. |
 | `roles/tls` | Creates or imports the shared Automation Platform root CA and trust material. |
@@ -71,7 +71,7 @@ ansible-galaxy collection install fitbeard.awx:27.0.0
 ## Requirements
 
 - Linux hosts with working DNS or `/etc/hosts` entries for the demo names.
-- Ansible Core compatible with this repository, currently `<2.20.0`.
+- Ansible Core compatible with this repository, currently `<2.21.0`.
 - Docker on target hosts, unless you let the demo `docker` role install it.
 - OpenSSL for generating CA and service certificate material.
 - For image builds: Docker Buildx, `git`, `curl` and
@@ -222,16 +222,17 @@ environment definitions. Most image builds support both `linux/amd64` and
 | --- | --- | --- |
 | `quay.io/fitbeard/automation-platform/awx` | `27.0.0` | `images/awx` |
 | `quay.io/fitbeard/automation-platform/awx-ee` | `27.0.0` | `images/awx-ee` |
-| `quay.io/fitbeard/automation-platform/gateway` | `2.7.20261116` | `images/gateway` |
-| `quay.io/fitbeard/automation-platform/eda-server` | `1.3.15` | `images/eda` |
-| `quay.io/fitbeard/automation-platform/eda-ui` | `2.7.14` | `images/eda` |
+| `quay.io/fitbeard/automation-platform/gateway` | `2.7.20261214` | `images/gateway` |
+| `quay.io/fitbeard/automation-platform/eda-server` | `1.3.17` | `images/eda` |
+| `quay.io/fitbeard/automation-platform/eda-ui` | `2.7.16` | `images/eda` |
 | `quay.io/fitbeard/automation-platform/eda-de` | `27.0.0` | `images/eda-de` |
-| `quay.io/fitbeard/automation-platform/mcp-server` | upstream commit tag | `images/mcp-server` |
-| `quay.io/fitbeard/automation-platform/awx-operator` | `2.7-1794591068.0` | `images/awx-operator` |
-| `quay.io/fitbeard/automation-platform/eda-server-operator` | `2.7-1794591068.0` | `images/eda-server-operator` |
+| `quay.io/fitbeard/automation-platform/mcp-server` | `625f8e99` (upstream commit tag) | `images/mcp-server` |
+| `quay.io/fitbeard/automation-platform/valkey` | `8` | `images/valkey` |
+| `quay.io/fitbeard/automation-platform/awx-operator` | `2.7-1797549890.1` | `images/awx-operator` |
+| `quay.io/fitbeard/automation-platform/eda-server-operator` | `2.7-1797549890.1` | `images/eda-server-operator` |
 | `quay.io/fitbeard/automation-platform/awx-resource-operator` | `2.6-709` | `images/awx-resource-operator` |
 | `quay.io/fitbeard/automation-platform/awx-resource-runner` | `2.6-709` | `images/awx-resource-operator` |
-| `quay.io/fitbeard/automation-platform/ansible-ai-connect-operator` | `2.7-1794591068.0` | `images/ansible-ai-connect-operator` |
+| `quay.io/fitbeard/automation-platform/ansible-ai-connect-operator` | `2.7-1797549890.1` | `images/ansible-ai-connect-operator` |
 
 Example builds:
 
@@ -240,7 +241,7 @@ cd images/awx
 VERSION=27.0.0 ./build.sh --push
 
 cd ../gateway
-VERSION=2.7.20261116 ./build.sh --push
+VERSION=2.7.20261214 ./build.sh --push
 ```
 
 Execution environment images use `ansible-builder`:

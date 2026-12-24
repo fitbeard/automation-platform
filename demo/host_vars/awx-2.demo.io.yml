@@ -12,7 +12,6 @@ eda_cluster_node_type: secondary
 eda_type: worker
 
 eda_pg_hostname: "{{ hostvars['awx-1.demo.io'].ansible_host }}"
-eda_redis_hostname: "{{ hostvars['awx-1.demo.io'].ansible_host }}"
 eda_workers: 2
 eda_activation_workers: 2
 

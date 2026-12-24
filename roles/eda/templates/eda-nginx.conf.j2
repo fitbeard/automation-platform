@@ -17,6 +17,16 @@ http {
     default_type  application/octet-stream;
     server_tokens off;
 
+    map $http_x_trusted_proxy $trusted_proxy_present {
+        default "trusted-proxy";
+        ""      "-";
+    }
+
+    map $http_x_dab_jw_token $dab_jwt_present {
+        default "dab-jwt";
+        ""      "-";
+    }
+
     log_format  main  '"$time_local" client=$remote_addr '
                       'x_forwarded_for=$http_x_forwarded_for realip=$http_x_real_ip '
                       'method=$request_method request="$request" '
@@ -31,7 +41,9 @@ http {
                       'upstream_response_time=$upstream_response_time '
                       'upstream_connect_time=$upstream_connect_time '
                       'upstream_header_time=$upstream_header_time '
-                      'request_id="$http_x_request_id"';
+                      'request_id="$http_x_request_id" '
+                      'trusted_proxy=$trusted_proxy_present '
+                      'dab_jwt=$dab_jwt_present';
 
     access_log  /dev/stdout  main;
 
@@ -87,7 +99,7 @@ http {
 
         {% if not eda_nginx_disable_hsts | bool %}
         # HSTS (ngx_http_headers_module is required, max-age in seconds)
-        add_header Strict-Transport-Security max-age={{ eda_nginx_hsts_max_age }};
+        add_header Strict-Transport-Security max-age={{ eda_nginx_hsts_max_age }} always;
         {% endif %}
 
         # headers added with eda_nginx_user_headers variable
@@ -97,9 +109,9 @@ http {
         # end of headers added with eda_nginx_user_headers variable
 
         # Protect against click-jacking https://www.owasp.org/index.php/Testing_for_Clickjacking_(OTG-CLIENT-009)
-        add_header X-Frame-Options "DENY";
+        add_header X-Frame-Options "DENY" always;
         # Protect against MIME content sniffing https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options
-        add_header X-Content-Type-Options nosniff;
+        add_header X-Content-Type-Options nosniff always;
 
 {% if eda_type in ['api', 'hybrid', 'event-stream'] %}
         root /usr/share/nginx/html;
@@ -144,6 +156,10 @@ http {
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_set_header X-Forwarded-Port $server_port;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            # Hide upstream security headers (inherited from server level).
+            proxy_hide_header Strict-Transport-Security;
+            proxy_hide_header X-Frame-Options;
+            proxy_hide_header X-Content-Type-Options;
             # Return 503 Service Unavailable with JSON response if gunicorn fails to respond
             proxy_read_timeout {{ eda_nginx_read_timeout }}s;
             error_page 504 =503 /json_503;
@@ -152,7 +168,14 @@ http {
 
         location / {
 {% if eda_type in ['api', 'hybrid', 'event-stream'] %}
-            add_header X-Frame-Options "DENY";
+            {% if not eda_nginx_disable_hsts | bool %}
+            add_header Strict-Transport-Security max-age={{ eda_nginx_hsts_max_age }} always;
+            {% endif %}
+{% for header in eda_nginx_user_headers %}
+            add_header {{ header }};
+{% endfor %}
+            add_header X-Frame-Options "DENY" always;
+            add_header X-Content-Type-Options nosniff always;
             add_header Cache-Control "no-cache, no-store, must-revalidate";
             add_header Expires "0";
             add_header Pragma "no-cache";
@@ -170,19 +193,23 @@ http {
 {% if eda_type in ['api', 'hybrid', 'event-stream'] %}
         # Standalone mode: rewrite /api/gateway/v1/ to /api/eda/v1/.
         # The UI shared components (Team Access, User Access) use gatewayAPI helper
-        # which is hardcoded to /api/gateway/v1/ — designed for the full AAP platform
-        # where the gateway serves DAB endpoints (role_team_assignments, role_definitions,
-        # etc.). In standalone mode without gateway, these same DAB endpoints are available
-        # under /api/eda/v1/ so we rewrite here.
-        # For gateway deployments this block should be removed — the gateway handles it.
+        # which is hardcoded to /api/gateway/v1/ — designed for the full Automation
+        # Platform where the gateway serves DAB endpoints (role_team_assignments,
+        # role_definitions, etc.). In standalone mode without gateway, these same DAB
+        # endpoints are available under /api/eda/v1/ so we rewrite here.
+        # For gateway deployments this block is omitted — the gateway handles it.
         location ~ ^/api/gateway/v1/(.*)$ {
             rewrite ^/api/gateway/v1/(.*)$ /api/eda/v1/$1 break;
             proxy_pass http://gunicorn;
-            proxy_set_header Host $host;
+            proxy_set_header Host $http_host;
             proxy_set_header X-Forwarded-Host $host;
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_set_header X-Forwarded-Port $server_port;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            # Hide upstream security headers (inherited from server level).
+            proxy_hide_header Strict-Transport-Security;
+            proxy_hide_header X-Frame-Options;
+            proxy_hide_header X-Content-Type-Options;
         }
 {% endif %}
 {% endif %}
