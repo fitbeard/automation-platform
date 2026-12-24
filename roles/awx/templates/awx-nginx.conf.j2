@@ -13,9 +13,33 @@ http {
     server_tokens off;
     client_max_body_size 5M;
 
-    log_format  main  '$remote_addr - $remote_user [$time_local] "$request" '
-                      '$status $body_bytes_sent "$http_referer" '
-                      '"$http_user_agent" "$http_x_forwarded_for"';
+    map $http_x_trusted_proxy $trusted_proxy_present {
+        default "trusted-proxy";
+        ""      "-";
+    }
+
+    map $http_x_dab_jw_token $dab_jwt_present {
+        default "dab-jwt";
+        ""      "-";
+    }
+
+    log_format  main  '"$time_local" client=$remote_addr '
+                      'x_forwarded_for=$http_x_forwarded_for realip=$http_x_real_ip '
+                      'method=$request_method request="$request" '
+                      'request_length=$request_length '
+                      'status=$status bytes_sent=$bytes_sent '
+                      'body_bytes_sent=$body_bytes_sent '
+                      'referer=$http_referer '
+                      'user_agent="$http_user_agent" '
+                      'upstream_addr=$upstream_addr '
+                      'upstream_status=$upstream_status '
+                      'request_time=$request_time '
+                      'upstream_response_time=$upstream_response_time '
+                      'upstream_connect_time=$upstream_connect_time '
+                      'upstream_header_time=$upstream_header_time '
+                      'request_id="$http_x_request_id" '
+                      'trusted_proxy=$trusted_proxy_present '
+                      'dab_jwt=$dab_jwt_present';
 
     access_log /dev/stdout main;
 
@@ -64,12 +88,12 @@ http {
         keepalive_timeout 65;
 
         # HSTS (ngx_http_headers_module is required) (15768000 seconds = 6 months)
-        add_header Strict-Transport-Security max-age=15768000;
+        add_header Strict-Transport-Security max-age=15768000 always;
         # Protect against click-jacking https://www.owasp.org/index.php/Testing_for_Clickjacking_(OTG-CLIENT-009)
-        add_header X-Frame-Options "DENY";
+        add_header X-Frame-Options "DENY" always;
         # Protect against MIME content sniffing https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options
-        add_header X-Content-Type-Options nosniff;
-        add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; report-uri /csp-violation/";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; report-uri /csp-violation/" always;
 
         location /nginx_status {
           stub_status on;
@@ -98,7 +122,7 @@ http {
             alias /var/lib/awx/public/static/awx/awx-logo.svg;
         }
 
-        location ~ ^(/websocket/|/api/websocket/) {
+        location ~ ^(/websocket/|/api/websocket/|/api/controller/v2/websocket/) {
             # Pass request to the upstream alias
             proxy_pass http://daphne;
             # Require http version 1.1 to allow for upgrade requests
@@ -117,6 +141,7 @@ http {
             # connection headers
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection $connection_upgrade;
+            proxy_set_header X-Real-IP $remote_addr;
         }
 
         location /api {
@@ -157,10 +182,10 @@ http {
             root /var/lib/awx/public/static/awx;
             try_files $uri /static/awx/index_awx.html;
 
-            add_header Strict-Transport-Security max-age=15768000;
-            add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; report-uri /csp-violation/";
-            add_header X-Frame-Options "DENY";
-            add_header X-Content-Type-Options nosniff;
+            add_header Strict-Transport-Security max-age=15768000 always;
+            add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; report-uri /csp-violation/" always;
+            add_header X-Frame-Options "DENY" always;
+            add_header X-Content-Type-Options nosniff always;
             add_header Cache-Control "no-cache, no-store, must-revalidate";
             add_header Expires "0";
             add_header Pragma "no-cache";

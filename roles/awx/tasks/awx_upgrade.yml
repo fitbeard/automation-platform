@@ -4,8 +4,11 @@
 
 - name: Pull AWX images
   community.docker.docker_image:
-    name: "{{ awx_image_url }}"
+    name: "{{ item }}"
     source: pull
+  with_items:
+    - "{{ awx_image_url }}"
+    - "{{ awx_ee_image_url }}"
 
 - name: Destroy AWX containers
   community.docker.docker_compose_v2:
@@ -29,7 +32,7 @@
 
 - name: Make sure AWX is reachable (on a primary)
   ansible.builtin.uri:
-    url: "https://{{ awx_cluster_node_host_id }}:{{ awx_nginx_https_port }}/api/v2/ping"
+    url: "https://{{ awx_cluster_node_host_id }}:{{ awx_nginx_https_port }}{{ '/api/v2/ping/' if (awx_standalone | bool) else '/api/controller/v2/ping/' }}"
     validate_certs: true
     ca_path: "{{ ap_ca_directory }}/pki/extracted/pem/tls-ca-bundle.pem"
     status_code: 200
@@ -51,7 +54,7 @@
 
 - name: Make sure AWX is reachable (on a secondary)
   ansible.builtin.uri:
-    url: "https://{{ awx_cluster_node_host_id }}:{{ awx_nginx_https_port }}/api/v2/ping"
+    url: "https://{{ awx_cluster_node_host_id }}:{{ awx_nginx_https_port }}{{ '/api/v2/ping/' if (awx_standalone | bool) else '/api/controller/v2/ping/' }}"
     validate_certs: true
     ca_path: "{{ ap_ca_directory }}/pki/extracted/pem/tls-ca-bundle.pem"
     status_code: 200
