@@ -44,8 +44,8 @@ jobs:
         env:
           SYNTARA_SHA: ${{ github.event.inputs.sha }}
           IMAGE_TAG: ${{ github.event.inputs.tag }}
-          AP_NAME: ${{ github.event.inputs.ap-name }}
-          AP_SHORT_NAME: ${{ github.event.inputs.ap-short-name }}
+          AP_NAME: ${{ github.event.inputs.ap-name || 'Automation Platform' }}
+          AP_SHORT_NAME: ${{ github.event.inputs.ap-short-name || 'AP' }}
         run: |
           cd images/automation-orchestrator-ui && \
           chmod +x build.sh debrand/debrand.py && \
