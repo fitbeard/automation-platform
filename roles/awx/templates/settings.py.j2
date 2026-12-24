@@ -2,8 +2,6 @@
 
 import os
 import socket
-# Import all so that extra_settings works properly
-from django_auth_ldap.config import *
 
 def get_secret():
     if os.path.exists("/etc/tower/SECRET_KEY"):
@@ -88,3 +86,9 @@ LOGGING['loggers']['ansible_base'] = {'handlers': ['console', 'file', 'tower_war
 {{ item.setting }} = {{ item.value }}
 {% endif %}
 {% endfor %}
+
+{% if feature_flags is defined %}
+{% for flag_name, flag_value in feature_flags.items() %}
+{{ flag_name | upper }} = {{ flag_value | bool }}
+{% endfor %}
+{% endif %}

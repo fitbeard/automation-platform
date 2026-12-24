@@ -43,6 +43,7 @@ services:
       AWX_COMPONENT: 'web'
       SUPERVISOR_CONFIG_PATH: '/etc/supervisord_web.conf'
       UWSGI_MOUNT_PATH: '/'
+      REQUESTS_CA_BUNDLE: "{{ ap_ca_trust_bundle }}"
 
   awx-task:
     image: {{ awx_image_url }}
@@ -90,6 +91,7 @@ services:
     environment:
       AWX_COMPONENT: 'task'
       SUPERVISOR_CONFIG_PATH: '/etc/supervisord_task.conf'
+      REQUESTS_CA_BUNDLE: "{{ ap_ca_trust_bundle }}"
 
   awx-rsyslog:
     image: {{ awx_image_url }}
@@ -123,6 +125,7 @@ services:
 {% endif %}
     environment:
       SUPERVISOR_CONFIG_PATH: '/etc/supervisord_rsyslog.conf'
+      REQUESTS_CA_BUNDLE: "{{ ap_ca_trust_bundle }}"
 
   awx-receptor:
     image: {{ awx_ee_image_url }}

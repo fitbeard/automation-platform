@@ -1,22 +1,111 @@
 ---
+- name: Set AWX API endpoint and auth facts
+  ansible.builtin.set_fact:
+    _awx_api_base: "{{ awx_hostname | regex_replace('/$', '') }}{{ '/api/v2' if (awx_standalone | bool) else '/api/controller/v2' }}"
+    _awx_use_oauth: "{{ (awx_oauthtoken is defined) and (awx_oauthtoken | string | length > 0) }}"
+  no_log: "{{ awx_no_log }}"
+
+- name: Wait for AWX API to be reachable
+  ansible.builtin.uri:
+    url: "{{ _awx_api_base }}/ping/"
+    validate_certs: "{{ awx_validate_certs | default(true) }}"
+    status_code: 200
+  register: _awx_ping
+  until: _awx_ping.status == 200
+  retries: 60
+  delay: 5
+  delegate_to: localhost
+  run_once: true
+
 - name: Register nodes
   delegate_to: localhost
   when: awx_node_role_type == 'execution' or awx_node_role_type == 'hop'
   block:
-    - name: Register execution and hop nodes
-      awx.awx.instance:
-        hostname: "{{ awx_cluster_node_host_id }}"
-        node_type: "{{ awx_node_role_type }}"
-        managed_by_policy: true
-        listener_port: "{{ awx_receptor_port }}"
-        controller_config_file: "{{ awx_config_file | default(omit, true) }}"
-        controller_host: "{{ awx_hostname | default(omit, true) }}"
-        controller_password: "{{ awx_password | default(omit, true) }}"
-        controller_username: "{{ awx_username | default(omit, true) }}"
-        controller_oauthtoken: "{{ awx_oauthtoken | default(omit, true) }}"
-        validate_certs: "{{ awx_validate_certs | default(omit) }}"
+    - name: Look up existing AWX instance
+      ansible.builtin.uri:
+        url: "{{ _awx_api_base }}/instances/?hostname={{ awx_cluster_node_host_id | urlencode }}"
+        method: GET
+        url_username: "{{ omit if _awx_use_oauth else awx_username }}"
+        url_password: "{{ omit if _awx_use_oauth else awx_password }}"
+        force_basic_auth: "{{ not _awx_use_oauth }}"
+        headers: "{{ {'Authorization': 'Bearer ' ~ awx_oauthtoken} if _awx_use_oauth else omit }}"
+        validate_certs: "{{ awx_validate_certs | default(true) }}"
+        status_code: 200
+      register: _awx_instance_lookup
+      changed_when: false
+      no_log: "{{ awx_no_log }}"
 
-    - name: Resolve peer addresses
+    - name: Create execution or hop instance
+      ansible.builtin.uri:
+        url: "{{ _awx_api_base }}/instances/"
+        method: POST
+        url_username: "{{ omit if _awx_use_oauth else awx_username }}"
+        url_password: "{{ omit if _awx_use_oauth else awx_password }}"
+        force_basic_auth: "{{ not _awx_use_oauth }}"
+        headers: "{{ {'Authorization': 'Bearer ' ~ awx_oauthtoken} if _awx_use_oauth else omit }}"
+        body_format: json
+        body:
+          hostname: "{{ awx_cluster_node_host_id }}"
+          node_type: "{{ awx_node_role_type }}"
+          managed_by_policy: true
+          listener_port: "{{ awx_receptor_port | int }}"
+        validate_certs: "{{ awx_validate_certs | default(true) }}"
+        status_code: 201
+      register: _awx_instance_created
+      changed_when: true
+      no_log: "{{ awx_no_log }}"
+      when: _awx_instance_lookup.json.count | int == 0
+
+    - name: Update execution or hop instance properties
+      ansible.builtin.uri:
+        url: "{{ _awx_api_base }}/instances/{{ _awx_instance_lookup.json.results[0].id }}/"
+        method: PATCH
+        url_username: "{{ omit if _awx_use_oauth else awx_username }}"
+        url_password: "{{ omit if _awx_use_oauth else awx_password }}"
+        force_basic_auth: "{{ not _awx_use_oauth }}"
+        headers: "{{ {'Authorization': 'Bearer ' ~ awx_oauthtoken} if _awx_use_oauth else omit }}"
+        body_format: json
+        body:
+          managed_by_policy: true
+          listener_port: "{{ awx_receptor_port | int }}"
+        validate_certs: "{{ awx_validate_certs | default(true) }}"
+        status_code: 200
+      register: _awx_instance_updated
+      changed_when: true
+      no_log: "{{ awx_no_log }}"
+      when:
+        - _awx_instance_lookup.json.count | int > 0
+        - not (_awx_instance_lookup.json.results[0].managed_by_policy | bool)
+          or (_awx_instance_lookup.json.results[0].listener_port | int) != (awx_receptor_port | int)
+
+    - name: Record current AWX instance object
+      ansible.builtin.set_fact:
+        _awx_instance_current: >-
+          {{
+            _awx_instance_created.json
+            if (_awx_instance_created is defined and not (_awx_instance_created.skipped | default(false)))
+            else (
+              _awx_instance_updated.json
+              if (_awx_instance_updated is defined and not (_awx_instance_updated.skipped | default(false)))
+              else _awx_instance_lookup.json.results[0]
+            )
+          }}
+
+    - name: Fetch AWX receptor addresses
+      ansible.builtin.uri:
+        url: "{{ _awx_api_base }}/receptor_addresses/?page_size=200"
+        method: GET
+        url_username: "{{ omit if _awx_use_oauth else awx_username }}"
+        url_password: "{{ omit if _awx_use_oauth else awx_password }}"
+        force_basic_auth: "{{ not _awx_use_oauth }}"
+        headers: "{{ {'Authorization': 'Bearer ' ~ awx_oauthtoken} if _awx_use_oauth else omit }}"
+        validate_certs: "{{ awx_validate_certs | default(true) }}"
+        status_code: 200
+      register: _awx_receptor_addresses
+      changed_when: false
+      no_log: "{{ awx_no_log }}"
+
+    - name: Resolve peer addresses to receptor address IDs
       ansible.builtin.set_fact:
         _resolved_peers: >-
           {%- set peers = [] -%}
@@ -24,15 +113,43 @@
           {%-   set _ = peers.append(peer.canonical_address | default(peer.address)) -%}
           {%- endfor -%}
           {{ peers }}
+        _resolved_peer_ids: >-
+          {%- set ids = [] -%}
+          {%- set addrs = _awx_receptor_addresses.json.results | map(attribute='address') -%}
+          {%- set rids = _awx_receptor_addresses.json.results | map(attribute='id') -%}
+          {%- set addr_map = dict(addrs | zip(rids)) -%}
+          {%- for peer in hostvars[inventory_hostname]['awx_peers'] | default([]) -%}
+          {%-   set target = (peer.canonical_address | default(peer.address)) | string -%}
+          {%-   if target is match('^[0-9]+$') -%}
+          {%-     set _ = ids.append(target | int) -%}
+          {%-   elif target in addr_map -%}
+          {%-     set _ = ids.append(addr_map[target] | int) -%}
+          {%-   endif -%}
+          {%- endfor -%}
+          {{ ids }}
 
-    - name: Create peers
-      awx.awx.instance:
-        hostname: "{{ awx_cluster_node_host_id }}"
-        peers: "{{ _resolved_peers }}"
-        peers_from_control_nodes: "{{ awx_peers_from_control_nodes }}"
-        controller_config_file: "{{ awx_config_file | default(omit, true) }}"
-        controller_host: "{{ awx_hostname | default(omit, true) }}"
-        controller_password: "{{ awx_password | default(omit, true) }}"
-        controller_username: "{{ awx_username | default(omit, true) }}"
-        controller_oauthtoken: "{{ awx_oauthtoken | default(omit, true) }}"
-        validate_certs: "{{ awx_validate_certs | default(omit) }}"
+    - name: Verify all peer addresses resolved
+      ansible.builtin.assert:
+        that:
+          - _resolved_peer_ids | length == _resolved_peers | length
+        fail_msg: "Unable to resolve one or more peer addresses in {{ _resolved_peers }} via {{ _awx_api_base }}/receptor_addresses/"
+
+    - name: Update instance peers
+      ansible.builtin.uri:
+        url: "{{ _awx_api_base }}/instances/{{ _awx_instance_current.id }}/"
+        method: PATCH
+        url_username: "{{ omit if _awx_use_oauth else awx_username }}"
+        url_password: "{{ omit if _awx_use_oauth else awx_password }}"
+        force_basic_auth: "{{ not _awx_use_oauth }}"
+        headers: "{{ {'Authorization': 'Bearer ' ~ awx_oauthtoken} if _awx_use_oauth else omit }}"
+        body_format: json
+        body:
+          peers: "{{ _resolved_peer_ids | map('int') | list }}"
+          peers_from_control_nodes: "{{ awx_peers_from_control_nodes | bool }}"
+        validate_certs: "{{ awx_validate_certs | default(true) }}"
+        status_code: 200
+      changed_when: true
+      no_log: "{{ awx_no_log }}"
+      when:
+        - (_awx_instance_current.peers | default([]) | map('int') | sort | list) != (_resolved_peer_ids | map('int') | sort | list)
+          or (_awx_instance_current.peers_from_control_nodes | bool) != (awx_peers_from_control_nodes | bool)
