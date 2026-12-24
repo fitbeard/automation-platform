@@ -75,7 +75,7 @@ helm upgrade ao charts/automation-orchestrator -n ansible-operators --reuse-valu
 On clusters without OpenShift `Route` support:
 
 - Set `spec.ingress.type: Ingress` (creates a Kubernetes `Ingress` and opens the UI `NetworkPolicy` to ingress traffic), **or**
-- Set `spec.ingress.type: None` and attach your own Gateway API `HTTPRoute` / `Ingress` together with a supplemental `NetworkPolicy` allowing your gateway controller namespace to reach `ao-ui` on TCP `8080`.
+- Set `spec.ingress.type: None` **and `spec.ingress.host: <external-hostname>`** and attach your own Gateway API `HTTPRoute` / `Ingress` together with a supplemental `NetworkPolicy` allowing your gateway controller namespace to reach `ao-ui` on TCP `8080`. Setting `spec.ingress.host` is required even when `type: None` so the operator wires `APP_SERVER_PUBLIC_URL` and `EP_AO_JWT_ISSUER` (needed for Execution Plane service-to-service JWT authentication and OAuth callbacks).
 
 ## Optional: Enabling Execution Plane
 

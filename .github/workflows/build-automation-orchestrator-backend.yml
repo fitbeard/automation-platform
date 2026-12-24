@@ -6,7 +6,7 @@ on:
       sha:
         description: 'Syntara commit SHA'
         required: true
-        default: '5d9ba6e112ae971a3552728f9801046d339a7ade'
+        default: 'd2b462ed18e39bab6762f1225f54b939ce2cc80d'
       tag:
         description: 'Image tag (defaults to 8-char short SHA if empty)'
         required: false

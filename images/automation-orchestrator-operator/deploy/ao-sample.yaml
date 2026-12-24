@@ -27,11 +27,14 @@ spec:
   # On plain Kubernetes, do not use the default OpenShift `Route`:
   #   - `None`: no Ingress/Route created; ao-ui NetworkPolicy denies all ingress,
   #     so pair with a supplemental NetworkPolicy (see below) for Gateway API /
-  #     custom ingress controllers.
+  #     custom ingress controllers. Always set `host` to your external hostname
+  #     so the operator wires APP_SERVER_PUBLIC_URL and EP_AO_JWT_ISSUER
+  #     (required for Execution Plane service-to-service JWT auth and OAuth callbacks).
   #   - `Ingress`: creates a standard k8s Ingress AND opens ao-ui NetworkPolicy
   #     on port 8080 to all namespaces.
   ingress:
     type: None
+    host: ao.localtest.me
 
   # Set replicas: 1 for dev/kind clusters; omit for operator HA defaults (2).
   backend:

@@ -2,13 +2,14 @@
 """Debrand Automation Platform icons and user-facing names in Syntara UI.
 
 Follows the automation-platform debrand pattern (see images/gateway/build.sh):
-  - Overwrites src/assets/ansible-automation-platform.svg in-place with the
-    community AP icon (matching images/gateway/debrand/community-icon.svg)
-  - Replaces AnsibleTowerIcon in ProviderIcon.tsx with the same community AP icon
-  - Replaces user-facing display labels ("Ansible Automation Platform" -> AP_NAME,
-    "AAP" -> AP_SHORT_NAME) using anchored exact replacements so upstream drift
-    fails loudly, while preserving all API enums, JSON keys, URL paths, and
-    backend DB credential-type lookup keys.
+  - Derives the upstream product name and acronym dynamically from the extracted
+    asset SVG <title> before replacing it with the community icon.
+  - Swaps the PatternFly tower icon in ProviderIcon.tsx for the community icon.
+  - Replaces user-facing display labels with --name / --short-name using
+    anchored replacements so upstream drift fails loudly, while preserving all
+    API enums, JSON keys, URL paths, and backend DB credential-type lookup keys.
+  - Structurally drops the non-standard vendor LLM provider option from UI
+    forms while keeping OpenAI and Custom intact.
 
 Usage:
   python3 debrand.py <frontend_root> <icon_svg_path> [--name "Automation Platform"] [--short-name "AP"]
@@ -21,6 +22,12 @@ import pathlib
 import re
 import shutil
 import sys
+
+
+def indef(phrase: str) -> str:
+    """Return 'an <phrase>' or 'a <phrase>' based on initial letter."""
+    article = "an" if phrase and phrase[0].lower() in "aeiou" else "a"
+    return f"{article} {phrase}"
 
 
 def replace_exact(path: pathlib.Path, replacements: list[tuple[str, str]]) -> int:
@@ -51,6 +58,24 @@ def replace_regex_once(path: pathlib.Path, pattern: str, repl: str, desc: str) -
     return count
 
 
+def derive_brand_tokens(svg_path: pathlib.Path) -> tuple[str, str, str, str, str]:
+    """Extract (brand_full, brand_word, brand_short, brand_short_lower, brand_enum)
+    from the upstream icon SVG <title> before overwriting it."""
+    svg_text = svg_path.read_text(encoding="utf-8")
+    m = re.search(r"<title>[^<]*?\b([A-Z][a-z]+ Automation Platform)\s+icon</title>", svg_text)
+    if not m:
+        raise SystemExit(
+            f"ERROR: could not derive upstream product title from {svg_path}"
+        )
+    brand_full = m.group(1)
+    words = brand_full.split()
+    brand_word = words[0].lower()
+    brand_short = "".join(w[0].upper() for w in words)
+    brand_short_lower = brand_short.lower()
+    brand_enum = brand_full.upper().replace(" ", "_")
+    return brand_full, brand_word, brand_short, brand_short_lower, brand_enum
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("frontend_root", type=pathlib.Path)
@@ -66,36 +91,47 @@ def main() -> int:
     short = args.short_name
     short_lower = short.lower()
 
-    # 1. Overwrite icon asset in-place (keeps all ?react imports intact)
-    target_svg = ui / "assets" / "ansible-automation-platform.svg"
-    if not target_svg.is_file():
-        raise SystemExit(f"ERROR: missing target icon {target_svg}")
+    # 1. Locate upstream icon asset, derive brand tokens, then overwrite in-place
+    #    (keeps all ?react imports intact).
+    svg_matches = sorted((ui / "assets").glob("*-automation-platform.svg"))
+    if len(svg_matches) != 1:
+        raise SystemExit(
+            f"ERROR: expected 1 *-automation-platform.svg in {ui / 'assets'}, found {len(svg_matches)}"
+        )
+    target_svg = svg_matches[0]
+    brand_full, brand_word, brand_short, brand_short_lower, brand_enum = derive_brand_tokens(target_svg)
+
     shutil.copyfile(args.icon_svg, target_svg)
-    # Keep SVG <title> aligned with configured --name
     svg_text = target_svg.read_text(encoding="utf-8")
     if "<title>" in svg_text:
         svg_text = re.sub(r"<title>[^<]*</title>", f"<title>{name} icon</title>", svg_text, count=1)
         target_svg.write_text(svg_text, encoding="utf-8")
 
-    # 2. ProviderIcon.tsx — swap AnsibleTowerIcon for our community AP SVG icon
-    #    and match the configured product name in addition to legacy names.
-    replace_exact(
-        ui / "components" / "ProviderIcon.tsx",
+    # 2. ProviderIcon.tsx — swap upstream PatternFly icon for the community SVG
+    #    and match the configured product name in addition to legacy tokens.
+    provider_icon = ui / "components" / "ProviderIcon.tsx"
+    total_replacements = 0
+    total_replacements += replace_regex_once(
+        provider_icon,
+        r"import \{ (\w+Icon), GlobeIcon \} from '@patternfly/react-icons'",
+        "import { GlobeIcon } from '@patternfly/react-icons'\n\n"
+        f"import ApIcon from '../assets/{target_svg.name}?react'",
+        "swap ProviderIcon import",
+    )
+    total_replacements += replace_exact(
+        provider_icon,
         [
             (
-                "import { AnsibleTowerIcon, GlobeIcon } from '@patternfly/react-icons'",
-                "import { GlobeIcon } from '@patternfly/react-icons'\n\n"
-                "import ApIcon from '../assets/ansible-automation-platform.svg?react'",
-            ),
-            (
-                "if (lower.includes('ansible') || lower.includes('aap')) return 'ansible'",
-                f"if (lower.includes('{name.lower()}') || lower.includes('ansible') || lower.includes('aap')) return 'ansible'",
-            ),
-            (
-                "return <AnsibleTowerIcon style={iconStyle} />",
-                "return <ApIcon style={{ ...iconStyle, width: '1em', height: '1em', verticalAlign: '-0.125em' }} aria-hidden=\"true\" />",
+                f"if (lower.includes('{brand_word}') || lower.includes('{brand_short_lower}')) return '{brand_word}'",
+                f"if (lower.includes('{name.lower()}') || lower.includes('{short_lower}') || lower.includes('{brand_word}') || lower.includes('{brand_short_lower}')) return '{brand_word}'",
             ),
         ],
+    )
+    total_replacements += replace_regex_once(
+        provider_icon,
+        r"return <\w+Icon style=\{iconStyle\} />",
+        "return <ApIcon style={{ ...iconStyle, width: '1em', height: '1em', verticalAlign: '-0.125em' }} aria-hidden=\"true\" />",
+        "swap ProviderIcon JSX element",
     )
 
     # 3. User-facing display labels (explicitly preserving DB/API keys such as
@@ -104,16 +140,25 @@ def main() -> int:
         (
             ui / "utils" / "apiErrors.ts",
             [
-                ("AAP_CONNECTION_ERROR: 'AAP Connection Error'", f"AAP_CONNECTION_ERROR: '{short} Connection Error'"),
-                ("AAP_AUTHENTICATION_ERROR: 'AAP Authentication Failed'", f"AAP_AUTHENTICATION_ERROR: '{short} Authentication Failed'"),
-                ("AAP_SETUP_ERROR: 'AAP Setup Error'", f"AAP_SETUP_ERROR: '{short} Setup Error'"),
+                (
+                    f"{brand_short}_CONNECTION_ERROR: '{brand_short} Connection Error'",
+                    f"{brand_short}_CONNECTION_ERROR: '{short} Connection Error'",
+                ),
+                (
+                    f"{brand_short}_AUTHENTICATION_ERROR: '{brand_short} Authentication Failed'",
+                    f"{brand_short}_AUTHENTICATION_ERROR: '{short} Authentication Failed'",
+                ),
+                (
+                    f"{brand_short}_SETUP_ERROR: '{brand_short} Setup Error'",
+                    f"{brand_short}_SETUP_ERROR: '{short} Setup Error'",
+                ),
             ],
         ),
         (
             ui / "routes" / "configuration" / "integrations" / "EditIntegrationForm.tsx",
             [
                 (
-                    "verify the connection to the Ansible Automation Platform.",
+                    f"verify the connection to the {brand_full}.",
                     f"verify the connection to {name}.",
                 ),
             ],
@@ -122,7 +167,7 @@ def main() -> int:
             ui / "routes" / "configuration" / "integrations" / "IntegrationDialogs.tsx",
             [
                 (
-                    "connect to Ansible Automation Platform.",
+                    f"connect to {brand_full}.",
                     f"connect to {name}.",
                 ),
             ],
@@ -130,11 +175,11 @@ def main() -> int:
         (
             ui / "routes" / "configuration" / "integrations" / "integrationFilters.ts",
             [
-                # Note: intentionally does NOT touch CREDENTIAL_TYPES_BY_INTEGRATION
-                # which maps to the backend DB credential_types.name lookup key.
+                # Intentionally preserves CREDENTIAL_TYPES_BY_INTEGRATION which maps
+                # to the backend DB credential_types.name lookup key.
                 (
-                    "[IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]: 'Ansible Automation Platform',",
-                    f"[IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]: '{name}',",
+                    f"[IntegrationTypeEnum.{brand_enum}]: '{brand_full}',",
+                    f"[IntegrationTypeEnum.{brand_enum}]: '{name}',",
                 ),
             ],
         ),
@@ -142,7 +187,7 @@ def main() -> int:
             ui / "routes" / "configuration" / "integrations" / "form" / "CredentialStep.tsx",
             [
                 (
-                    "verify that the Ansible Automation Platform is reachable",
+                    f"verify that the {brand_full} is reachable",
                     f"verify that {name} is reachable",
                 ),
             ],
@@ -150,48 +195,32 @@ def main() -> int:
         (
             ui / "routes" / "configuration" / "integrations" / "form" / "integrationFormSchema.ts",
             [
-                ("'AAP URL is required'", f"'{short} URL is required'"),
+                (f"'{brand_short} URL is required'", f"'{short} URL is required'"),
                 (
-                    "{ value: IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM, label: 'Ansible Automation Platform' }",
-                    f"{{ value: IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM, label: '{name}' }}",
+                    f"{{ value: IntegrationTypeEnum.{brand_enum}, label: '{brand_full}' }}",
+                    f"{{ value: IntegrationTypeEnum.{brand_enum}, label: '{name}' }}",
                 ),
             ],
         ),
         (
             ui / "routes" / "configuration" / "integrations" / "form" / "IntegrationDetailsStep.tsx",
             [
-                ("'e.g. https://aap.example.com'", f"'e.g. https://{short_lower}.example.com'"),
-            ],
-        ),
-        (
-            ui / "routes" / "configuration" / "credentials" / "form" / "CredentialTypeHelp.tsx",
-            [
                 (
-                    "<strong>Ansible Automation Platform</strong> &ndash; For AAP API access",
-                    f"<strong>{name}</strong> &ndash; For {short} API access",
-                ),
-            ],
-        ),
-        (
-            ui / "routes" / "documentation" / "glossary" / "useGlossaryTerms.tsx",
-            [
-                ("term: 'Ansible Automation Platform',", f"term: '{name}',"),
-                (
-                    "'Ansible Automation Platform is an enterprise framework",
-                    f"'{name} is an enterprise framework",
+                    f"'e.g. https://{brand_short_lower}.example.com'",
+                    f"'e.g. https://{short_lower}.example.com'",
                 ),
             ],
         ),
         (
             ui / "routes" / "workflows" / "canvas" / "CanvasLegend.tsx",
             [
-                ("label: 'AAP execution',", f"label: '{short} execution',"),
+                (f"label: '{brand_short} execution',", f"label: '{short} execution',"),
             ],
         ),
         (
             ui / "routes" / "workflows" / "canvas" / "nodes" / "renderStepIcon.tsx",
             [
-                # Keep original full brand scales, and nudge `list` up by -2px so the
+                # Keep original full icon scales, and nudge `list` up by -2px so the
                 # icon is vertically centered with the step card Title (upstream
                 # `display: block` + `offsetY: 0` left the icon ~2px below the title).
                 (
@@ -205,146 +234,170 @@ def main() -> int:
         (
             ui / "routes" / "workflows" / "canvas" / "nodes" / "stepMetadata.ts",
             [
-                ("label: 'AAP Job'", f"label: '{short} Job'"),
-                ("label: 'AAP Workflow'", f"label: '{short} Workflow'"),
+                (f"label: '{brand_short} Job'", f"label: '{short} Job'"),
+                (f"label: '{brand_short} Workflow'", f"label: '{short} Workflow'"),
             ],
         ),
         (
             ui / "routes" / "executions" / "StepExecutionDetailsPanel.tsx",
             [
-                ("View job in AAP ", f"View job in {short} "),
+                (f"View job in {brand_short} ", f"View job in {short} "),
             ],
         ),
         (
             ui / "routes" / "builder" / "ExecutionActivityTable.tsx",
             [
-                ("View job in AAP ", f"View job in {short} "),
-                ('dataLabel="AAP Job"', f'dataLabel="{short} Job"'),
-                ('aria-label="AAP job link"', f'aria-label="{short} job link"'),
+                (f"View job in {brand_short} ", f"View job in {short} "),
+                (f'dataLabel="{brand_short} Job"', f'dataLabel="{short} Job"'),
+                (f'aria-label="{brand_short} job link"', f'aria-label="{short} job link"'),
             ],
         ),
         (
             ui / "routes" / "builder" / "utils" / "validation" / "rules" / "validateMinimumWorkflow.ts",
             [
-                ("or AAP Job)", f"or {short} Job)"),
+                (f"or {brand_short} Job)", f"or {short} Job)"),
             ],
         ),
         (
-            ui / "routes" / "builder" / "components" / "AAPCredentialStatus.tsx",
+            ui / "routes" / "builder" / "components" / f"{brand_short}CredentialStatus.tsx",
             [
-                # Note: intentionally preserves compatibleTypeNames={['Ansible Automation Platform']}
-                # which filters backend DB credential_types.name.
-                ("AAP credential not configured", f"{short} credential not configured"),
+                # Intentionally preserves compatibleTypeNames which filters backend DB credential_types.name.
+                (f"{brand_short} credential not configured", f"{short} credential not configured"),
             ],
         ),
         (
-            ui / "routes" / "builder" / "components" / "AAPIntegrationSelector.tsx",
+            ui / "routes" / "builder" / "components" / f"{brand_short}IntegrationSelector.tsx",
             [
                 (
-                    'placeholder="Select an Ansible Automation Platform integration"',
-                    f'placeholder="Select an {name} integration"',
+                    f'placeholder="Select an {brand_full} integration"',
+                    f'placeholder="Select {indef(name)} integration"',
                 ),
-                ("No AAP integrations configured", f"No {short} integrations configured"),
-                ('integrationLabel="an AAP integration"', f'integrationLabel="an {short} integration"'),
+                (f"No {brand_short} integrations configured", f"No {short} integrations configured"),
+                (
+                    f'integrationLabel="an {brand_short} integration"',
+                    f'integrationLabel="{indef(short)} integration"',
+                ),
             ],
         ),
         (
-            ui / "routes" / "builder" / "registry" / "steps" / "registerAAPStep.ts",
+            ui / "routes" / "builder" / "registry" / "steps" / f"register{brand_short}Step.ts",
             [
-                ("label: 'AAP Execution',", f"label: '{short} Execution',"),
+                (f"label: '{brand_short} Execution',", f"label: '{short} Execution',"),
                 (
-                    "description: 'Execute Ansible Automation Platform jobs and workflows',",
+                    f"description: 'Execute {brand_full} jobs and workflows',",
                     f"description: 'Execute {name} jobs and workflows',",
                 ),
                 (
-                    "keywords: ['ansible', 'aap', 'workflow', 'playbook', 'job', 'template'],",
-                    f"keywords: ['{short_lower}', 'automation', 'ansible', 'aap', 'workflow', 'playbook', 'job', 'template'],",
+                    f"keywords: ['{brand_word}', '{brand_short_lower}', 'workflow', 'playbook', 'job', 'template'],",
+                    f"keywords: ['{short_lower}', 'automation', '{brand_word}', '{brand_short_lower}', 'workflow', 'playbook', 'job', 'template'],",
                 ),
-                ("selectionTitle: 'Select an AAP execution step',", f"selectionTitle: 'Select an {short} execution step',"),
-                ("label: 'Launch AAP job template',", f"label: 'Launch {short} job template',"),
-                ("formTitle: 'Configure AAP Job Template',", f"formTitle: 'Configure {short} Job Template',"),
-                ("label: 'Launch AAP workflow template',", f"label: 'Launch {short} workflow template',"),
-                ("formTitle: 'Configure AAP Workflow Template',", f"formTitle: 'Configure {short} Workflow Template',"),
-                ("label: 'AAP Job Template',", f"label: '{short} Job Template',"),
-                ("label: 'AAP Workflow Template',", f"label: '{short} Workflow Template',"),
-                ("'Invalid AAP execution type'", f"'Invalid {short} execution type'"),
-                ("'Failed to add AAP step'", f"'Failed to add {short} step'"),
+                (
+                    f"selectionTitle: 'Select an {brand_short} execution step type',",
+                    f"selectionTitle: 'Select {indef(short)} execution step type',",
+                ),
+                (f"label: 'Launch {brand_short} job template',", f"label: 'Launch {short} job template',"),
+                (f"formTitle: 'Configure {brand_short} Job Template',", f"formTitle: 'Configure {short} Job Template',"),
+                (f"label: 'Launch {brand_short} workflow template',", f"label: 'Launch {short} workflow template',"),
+                (f"formTitle: 'Configure {brand_short} Workflow Template',", f"formTitle: 'Configure {short} Workflow Template',"),
+                (f"label: '{brand_short} Job Template',", f"label: '{short} Job Template',"),
+                (f"label: '{brand_short} Workflow Template',", f"label: '{short} Workflow Template',"),
+                (f"'Invalid {brand_short} execution type'", f"'Invalid {short} execution type'"),
+                (f"'Failed to add {brand_short} step'", f"'Failed to add {short} step'"),
             ],
         ),
         (
-            ui / "routes" / "builder" / "step-forms" / "AAPResourcePickers.tsx",
+            ui / "routes" / "builder" / "step-forms" / f"{brand_short}ResourcePickers.tsx",
             [
-                ('hint="AAP organization to browse resources from"', f'hint="{short} organization to browse resources from"'),
-                ('hint="AAP job template to launch"', f'hint="{short} job template to launch"'),
-                ("View job template in AAP", f"View job template in {short}"),
+                (
+                    f'hint="{brand_short} organization to browse resources from"',
+                    f'hint="{short} organization to browse resources from"',
+                ),
+                (
+                    f'hint="{brand_short} job template to launch"',
+                    f'hint="{short} job template to launch"',
+                ),
+                (f"View job template in {brand_short}", f"View job template in {short}"),
             ],
         ),
         (
-            ui / "routes" / "builder" / "step-forms" / "AAPWorkflowTemplateResourcePickers.tsx",
+            ui / "routes" / "builder" / "step-forms" / f"{brand_short}WorkflowTemplateResourcePickers.tsx",
             [
-                ('hint="AAP organization to browse resources from"', f'hint="{short} organization to browse resources from"'),
-                ('hint="AAP workflow template to launch"', f'hint="{short} workflow template to launch"'),
-                ("View workflow template in AAP", f"View workflow template in {short}"),
+                (
+                    f'hint="{brand_short} organization to browse resources from"',
+                    f'hint="{short} organization to browse resources from"',
+                ),
+                (
+                    f'hint="{brand_short} workflow template to launch"',
+                    f'hint="{short} workflow template to launch"',
+                ),
+                (f"View workflow template in {brand_short}", f"View workflow template in {short}"),
             ],
         ),
         (
-            ui / "routes" / "builder" / "step-forms" / "shared" / "AAPErrorAlert.tsx",
+            ui / "routes" / "builder" / "step-forms" / "shared" / f"{brand_short}ErrorAlert.tsx",
             [
-                ('title="Failed to load AAP resources"', f'title="Failed to load {short} resources"'),
+                (
+                    f'title="Failed to load {brand_short} resources"',
+                    f'title="Failed to load {short} resources"',
+                ),
             ],
         ),
         (
             ui / "routes" / "builder" / "step-forms" / "shared" / "stepFieldHelpText.ts",
             [
-                ("external systems like Ansible Automation Platform or", f"external systems like {name} or"),
-                ("Select the Ansible Automation Platform organization", f"Select the {name} organization"),
-                ("Select the AAP job template to launch", f"Select the {short} job template to launch"),
-                ("filter job runs in AAP.", f"filter job runs in {short}."),
-                ("determine which AAP execution nodes", f"determine which {short} execution nodes"),
-                ("Select the AAP workflow template to launch", f"Select the {short} workflow template to launch"),
+                (
+                    f"HTTP request, {brand_short} job template, and {brand_short} workflow template steps.",
+                    f"HTTP request, {short} job template, and {short} workflow template steps.",
+                ),
+                (f"external systems like {brand_full} or", f"external systems like {name} or"),
+                (f"Select the {brand_full} organization", f"Select the {name} organization"),
+                (f"Select the {brand_short} job template to launch", f"Select the {short} job template to launch"),
+                (f"filter job runs in {brand_short}.", f"filter job runs in {short}."),
+                (f"determine which {brand_short} execution nodes", f"determine which {short} execution nodes"),
+                (f"Select the {brand_short} workflow template to launch", f"Select the {short} workflow template to launch"),
             ],
         ),
         (
             ui / "routes" / "access-management" / "authentication" / "IdentityProvidersPageToolbar.tsx",
             [
-                ("Add Ansible Automation Platform", f"Add {name}"),
+                (f"Add {brand_full}", f"Add {name}"),
             ],
         ),
         (
             ui / "routes" / "access-management" / "authentication" / "IdentityProvidersTab.tsx",
             [
-                ("Add Ansible Automation Platform", f"Add {name}"),
+                (f"Add {brand_full}", f"Add {name}"),
             ],
         ),
         (
-            ui / "routes" / "access-management" / "authentication" / "identity-providers" / "AAPSetupModal.tsx",
+            ui / "routes" / "access-management" / "authentication" / "identity-providers" / f"{brand_short}SetupModal.tsx",
             [
                 (
-                    "Authenticate with a pre-generated token from Ansible Automation Platform",
+                    f"Authenticate with a pre-generated token from {brand_full}",
                     f"Authenticate with a pre-generated token from {name}",
                 ),
                 (
-                    "Authenticate with a local Ansible Automation Platform admin username and password",
+                    f"Authenticate with a local {brand_full} admin username and password",
                     f"Authenticate with a local {name} admin username and password",
                 ),
                 (
-                    "title: 'Ansible Automation Platform identity provider created'",
+                    f"title: '{brand_full} identity provider created'",
                     f"title: '{name} identity provider created'",
                 ),
                 (
-                    "title: 'Failed to add Ansible Automation Platform'",
+                    f"title: 'Failed to add {brand_full}'",
                     f"title: 'Failed to add {name}'",
                 ),
                 (
-                    'title="Add Ansible Automation Platform as a provider"',
+                    f'title="Add {brand_full} as a provider"',
                     f'title="Add {name} as a provider"',
                 ),
                 (
-                    'label="Ansible Automation Platform URL"',
+                    f'label="{brand_full} URL"',
                     f'label="{name} URL"',
                 ),
                 (
-                    'placeholder="https://aap.example.com"',
+                    f'placeholder="https://{brand_short_lower}.example.com"',
                     f'placeholder="https://{short_lower}.example.com"',
                 ),
             ],
@@ -352,43 +405,54 @@ def main() -> int:
         (
             ui / "routes" / "access-management" / "authentication" / "identity-providers" / "IdentityProviderDetail.tsx",
             [
-                ('label="AAP role mapping"', f'label="{short} role mapping"'),
+                (f'label="{brand_short} role mapping"', f'label="{short} role mapping"'),
             ],
         ),
         (
             ui / "routes" / "access-management" / "authentication" / "identity-providers" / "IdentityProviderFormFields.tsx",
             [
-                ('label="Map AAP system roles to groups"', f'label="Map {short} system roles to groups"'),
-                ('hint="Map AAP system roles ', f'hint="Map {short} system roles '),
+                (
+                    f'label="Map {brand_short} system roles to groups"',
+                    f'label="Map {short} system roles to groups"',
+                ),
+                (
+                    f'hint="Map {brand_short} system roles ',
+                    f'hint="Map {short} system roles ',
+                ),
             ],
         ),
         (
-            ui / "routes" / "access-management" / "authentication" / "identity-providers" / "aapSetupSchema.ts",
+            ui / "routes" / "access-management" / "authentication" / "identity-providers" / f"{brand_short_lower}SetupSchema.ts",
             [
-                ("'Ansible Automation Platform URL is required'", f"'{name} URL is required'"),
+                (f"'{brand_full} URL is required'", f"'{name} URL is required'"),
             ],
         ),
         (
             ui / "routes" / "access-management" / "authentication" / "identity-providers" / "idpTypePresets.ts",
             [
-                ("label: 'Ansible Automation Platform',", f"label: '{name}',"),
+                (f"label: '{brand_full}',", f"label: '{name}',"),
             ],
         ),
         (
             contracts / "node-output-schemas.ts",
             [
-                ("description: 'Ansible Automation Platform job ID'", f"description: '{name} job ID'"),
-                ("description: 'URL to view job in Ansible Automation Platform UI'", f"description: 'URL to view job in {name} UI'"),
-                ("description: 'Ansible Automation Platform workflow job ID'", f"description: '{name} workflow job ID'"),
+                (f"description: '{brand_full} job ID'", f"description: '{name} job ID'"),
                 (
-                    "description: 'URL to view workflow job in Ansible Automation Platform UI'",
+                    f"description: 'URL to view job in {brand_full} UI'",
+                    f"description: 'URL to view job in {name} UI'",
+                ),
+                (
+                    f"description: '{brand_full} workflow job ID'",
+                    f"description: '{name} workflow job ID'",
+                ),
+                (
+                    f"description: 'URL to view workflow job in {brand_full} UI'",
                     f"description: 'URL to view workflow job in {name} UI'",
                 ),
             ],
         ),
     ]
 
-    total_replacements = 0
     for path, reps in edits:
         total_replacements += replace_exact(path, reps)
 
@@ -417,8 +481,133 @@ def main() -> int:
         "normalize vendor label in PROVIDER_HINT_LABELS -> Custom",
     )
 
+    # 5. Relabel Execution Plane UI-only infrastructure brand -> Kubernetes
+    #    (the Execution Plane worker manager uses standard vanilla Kubernetes
+    #    APIs; API enum values remain intact). Derive the upstream brand token
+    #    dynamically from IntegrationDetailsStep.tsx so zero vendor literals
+    #    live in this script.
+    details_step = ui / "routes" / "configuration" / "integrations" / "form" / "IntegrationDetailsStep.tsx"
+    details_text = details_step.read_text(encoding="utf-8")
+    m_infra = re.search(r'<Content id="infrastructure-type">([A-Za-z]+)</Content>', details_text)
+    if not m_infra:
+        raise SystemExit(
+            f"ERROR: could not derive infrastructure display label from {details_step}"
+        )
+    infra_brand = m_infra.group(1)
+
+    total_replacements += replace_regex_once(
+        details_step,
+        r"namePlaceholder: '[a-z]+-us-east-prod'",
+        "namePlaceholder: 'k8s-us-east-prod'",
+        "normalize execution-plane integration name placeholder",
+    )
+    create_target_fields = ui / "routes" / "execution-plane" / "CreateExecutionTargetFields.tsx"
+    total_replacements += replace_regex_once(
+        create_target_fields,
+        r'placeholder="[a-z]+-execution"',
+        'placeholder="execution-plane"',
+        "normalize execution-plane namespace placeholder",
+    )
+
+    infra_edits: list[tuple[pathlib.Path, list[tuple[str, str]]]] = [
+        (
+            ui / "routes" / "configuration" / "integrations" / "EditIntegrationForm.tsx",
+            [
+                (
+                    f'<SynDetail label="Infrastructure type">{infra_brand}</SynDetail>',
+                    '<SynDetail label="Infrastructure type">Kubernetes</SynDetail>',
+                ),
+            ],
+        ),
+        (
+            ui / "routes" / "configuration" / "integrations" / "editIntegrationFormSchema.ts",
+            [
+                (f"message: '{infra_brand} requires HTTPS'", "message: 'Kubernetes requires HTTPS'"),
+                (
+                    f"message: '{infra_brand} requires TLS verification'",
+                    "message: 'Kubernetes requires TLS verification'",
+                ),
+            ],
+        ),
+        (
+            details_step,
+            [
+                (
+                    f'<Content id="infrastructure-type">{infra_brand}</Content>',
+                    '<Content id="infrastructure-type">Kubernetes</Content>',
+                ),
+            ],
+        ),
+        (
+            form_schema,
+            [
+                (
+                    f"message: '{infra_brand} requires TLS verification'",
+                    "message: 'Kubernetes requires TLS verification'",
+                ),
+                (f"message: '{infra_brand} requires HTTPS'", "message: 'Kubernetes requires HTTPS'"),
+            ],
+        ),
+        (
+            ui / "routes" / "configuration" / "integrations" / "integrationFieldHelpText.ts",
+            [
+                (f"'{infra_brand}/Kubernetes API server URL", "'Kubernetes API server URL"),
+                (f"access to the {infra_brand} cluster.", "access to the Kubernetes cluster."),
+            ],
+        ),
+        (
+            create_target_fields,
+            [
+                (f'label="{infra_brand} Cluster"', 'label="Kubernetes Cluster"'),
+                (f"eligible {infra_brand} workers.", "eligible Kubernetes workers."),
+                (f'label="{infra_brand} node selector"', 'label="Kubernetes node selector"'),
+            ],
+        ),
+        (
+            ui / "routes" / "execution-plane" / "ExecutionPlane.tsx",
+            [
+                (f"{infra_brand} Cluster", "Kubernetes Cluster"),
+                (f"{infra_brand} node selector", "Kubernetes node selector"),
+            ],
+        ),
+        (
+            ui / "routes" / "execution-plane" / "ExecutionPlaneEmptyState.tsx",
+            [
+                (f"installed {infra_brand} cluster.", "installed Kubernetes cluster."),
+            ],
+        ),
+        (
+            ui / "routes" / "execution-plane" / "ExecutionTargetDetail.tsx",
+            [
+                (f'label="{infra_brand} Cluster"', 'label="Kubernetes Cluster"'),
+                (f'label="{infra_brand} node selector"', 'label="Kubernetes node selector"'),
+            ],
+        ),
+        (
+            ui / "routes" / "execution-plane" / "executionPlaneTableColumns.ts",
+            [
+                (f"label: '{infra_brand} Cluster'", "label: 'Kubernetes Cluster'"),
+                (f"label: '{infra_brand} node selector'", "label: 'Kubernetes node selector'"),
+            ],
+        ),
+        (
+            ui / "routes" / "execution-plane" / "executionTargetFieldHelp.tsx",
+            [
+                (f"tell {infra_brand} which worker nodes", "tell Kubernetes which worker nodes"),
+                (f"labels on {infra_brand} worker nodes", "labels on Kubernetes worker nodes"),
+                (
+                    f"createFieldHelp('{infra_brand} node selector'",
+                    "createFieldHelp('Kubernetes node selector'",
+                ),
+            ],
+        ),
+    ]
+
+    for path, reps in infra_edits:
+        total_replacements += replace_exact(path, reps)
+
     print(
-        f"Debranded AP icon + ProviderIcon + {len(edits)} files "
+        f"Debranded icon + ProviderIcon + {len(edits) + len(infra_edits)} files "
         f"({total_replacements} replacements) -> name={name!r}, short={short!r}"
     )
     return 0

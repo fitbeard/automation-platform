@@ -3,8 +3,15 @@
 # -- Operator container image
 image:
   repository: quay.io/fitbeard/automation-platform/automation-orchestrator-operator
-  tag: 2026.8-1793802659.0
+  tag: 2026.8-1797450686.0
   pullPolicy: IfNotPresent
+
+# -- CalVer version (YYYY.MM.MICRO, unpadded) passed as OPERATOR_VERSION to the
+#    manager. The operator compares this against status.currentVersion to detect
+#    in-place upgrades, drain DB-connected pods, and run new schema/settings
+#    migrations. Must increase monotonically across releases (downgrades are
+#    rejected by the operator).
+operatorVersion: "2026.9.1797450686"
 
 # -- Pull secrets for private registries hosting the operator/component images
 imagePullSecrets: []
@@ -12,15 +19,18 @@ imagePullSecrets: []
 # -- Component images the operator deploys, injected as RELATED_IMAGE_* env on the
 #    manager so an AutomationOrchestrator CR can be applied without restating image
 #    fields.
-#    - backend, ui, executionPlane, temporal: community rebuilds from public OSS
-#      upstream sources (Syntara Apache-2.0 / Temporal MIT).
+#    - backend, ui, executionPlane, scriptPython, scriptBash, temporal:
+#      community rebuilds from public OSS upstream sources (Syntara Apache-2.0 /
+#      Temporal MIT).
 #    - redis: multi-arch (amd64 + arm64) non-root Valkey 8 (BSD-3-Clause) wrapper
 #      over quay.io/sclorg/valkey-8-c10s with redis-server/redis-cli/run-redis
 #      compatibility (numeric USER 1001 required by operator runAsNonRoot).
 relatedImages:
-  backend: quay.io/fitbeard/automation-platform/automation-orchestrator-backend:5d9ba6e1
-  ui: quay.io/fitbeard/automation-platform/automation-orchestrator-ui:5d9ba6e1
-  executionPlane: quay.io/fitbeard/automation-platform/automation-orchestrator-execution-plane:b4e41241
+  backend: quay.io/fitbeard/automation-platform/automation-orchestrator-backend:d2b462ed
+  ui: quay.io/fitbeard/automation-platform/automation-orchestrator-ui:d2b462ed
+  executionPlane: quay.io/fitbeard/automation-platform/automation-orchestrator-execution-plane:d7eaccbb
+  scriptPython: quay.io/fitbeard/automation-platform/automation-orchestrator-script-python:59ced44d
+  scriptBash: quay.io/fitbeard/automation-platform/automation-orchestrator-script-bash:59ced44d
   temporal: quay.io/fitbeard/automation-platform/automation-orchestrator-temporal:1.25.2
   redis: quay.io/fitbeard/automation-platform/valkey:8
 

@@ -22,11 +22,11 @@
 # Env:
 #   IMAGE_NAME=...                 # default: quay.io/fitbeard/automation-platform/automation-orchestrator-operator
 #   SOURCE_REGISTRY=...            # default: registry.redhat.io (air-gapped mirror override for -source OCI)
-#   OPERATOR_SOURCE_IMAGE=...      # default: ${SOURCE_REGISTRY}/.../automation-orchestrator-rhel9-operator:2026.8-1793802659-source
+#   OPERATOR_SOURCE_IMAGE=...      # default: ${SOURCE_REGISTRY}/.../automation-orchestrator-rhel9-operator:2026.8-1797450686-source
 #   BASE_REGISTRY=...              # default: docker.io
 #   BUILDER_IMAGE=...              # default: ${BASE_REGISTRY}/library/golang:1.26
 #   RUNTIME_IMAGE=...              # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal
-#   VERSION=... / IMAGE_TAG=...    # default: 2026.8-1793802659.0
+#   VERSION=... / IMAGE_TAG=...    # default: 2026.8-1797450686.0
 
 set -euo pipefail
 
@@ -36,11 +36,11 @@ SRC_DIR="${SCRIPT_DIR}/src"
 . "${SCRIPT_DIR}/extract-operator-source.sh"
 
 SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
-OPERATOR_SOURCE_IMAGE="${OPERATOR_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform/automation-orchestrator-rhel9-operator:2026.8-1793802659-source}"
+OPERATOR_SOURCE_IMAGE="${OPERATOR_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform/automation-orchestrator-rhel9-operator:2026.8-1797450686-source}"
 BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
 BUILDER_IMAGE="${BUILDER_IMAGE:-${BASE_REGISTRY}/library/golang:1.26}"
 RUNTIME_IMAGE="${RUNTIME_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
-VERSION="${VERSION:-2026.8-1793802659.0}"
+VERSION="${VERSION:-2026.8-1797450686.0}"
 
 PUSH=0; PREP_ONLY=0; LOCAL_PLATFORM=""; NOC_ARG=""
 while [[ $# -gt 0 ]]; do
@@ -63,11 +63,13 @@ BUILDER_NAME="ao-multiarch"
 # Community fallback component images compiled into internal/controller/constants.go
 # (used if the operator runs without RELATED_IMAGE_* env vars; keep aligned with
 # charts/automation-orchestrator/values.yaml).
-DEFAULT_BACKEND_IMAGE="${DEFAULT_BACKEND_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-backend:5d9ba6e1}"
-DEFAULT_UI_IMAGE="${DEFAULT_UI_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-ui:5d9ba6e1}"
+DEFAULT_BACKEND_IMAGE="${DEFAULT_BACKEND_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-backend:d2b462ed}"
+DEFAULT_UI_IMAGE="${DEFAULT_UI_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-ui:d2b462ed}"
 DEFAULT_TEMPORAL_IMAGE="${DEFAULT_TEMPORAL_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-temporal:1.25.2}"
 DEFAULT_REDIS_IMAGE="${DEFAULT_REDIS_IMAGE:-quay.io/fitbeard/automation-platform/valkey:8}"
-DEFAULT_EXECUTION_PLANE_IMAGE="${DEFAULT_EXECUTION_PLANE_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-execution-plane:b4e41241}"
+DEFAULT_EXECUTION_PLANE_IMAGE="${DEFAULT_EXECUTION_PLANE_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-execution-plane:d7eaccbb}"
+DEFAULT_SCRIPT_PYTHON_IMAGE="${DEFAULT_SCRIPT_PYTHON_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-script-python:59ced44d}"
+DEFAULT_SCRIPT_BASH_IMAGE="${DEFAULT_SCRIPT_BASH_IMAGE:-quay.io/fitbeard/automation-platform/automation-orchestrator-script-bash:59ced44d}"
 
 for cmd in git docker; do command -v "$cmd" &>/dev/null || { echo "ERROR: '$cmd' not in PATH" >&2; exit 1; }; done
 
@@ -146,9 +148,11 @@ python3 - "${OP_SRC}/internal/controller/constants.go" \
     "${DEFAULT_UI_IMAGE}" \
     "${DEFAULT_TEMPORAL_IMAGE}" \
     "${DEFAULT_REDIS_IMAGE}" \
-    "${DEFAULT_EXECUTION_PLANE_IMAGE}" <<'PY'
+    "${DEFAULT_EXECUTION_PLANE_IMAGE}" \
+    "${DEFAULT_SCRIPT_PYTHON_IMAGE}" \
+    "${DEFAULT_SCRIPT_BASH_IMAGE}" <<'PY'
 import re, sys
-path, backend, ui, temporal, redis, ep = sys.argv[1:7]
+path, backend, ui, temporal, redis, ep, script_py, script_bash = sys.argv[1:9]
 text = open(path, encoding="utf-8").read()
 targets = [
     ("DefaultBackendImage", backend),
@@ -156,6 +160,8 @@ targets = [
     ("DefaultTemporalImage", temporal),
     ("DefaultRedisImage", redis),
     ("DefaultExecutionPlaneImage", ep),
+    ("DefaultScriptPythonImage", script_py),
+    ("DefaultScriptBashImage", script_bash),
 ]
 for const, val in targets:
     text, n = re.subn(

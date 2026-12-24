@@ -27,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="${SCRIPT_DIR}/src"
 
 EP_URL="https://github.com/syntara-orchestration/syntara-execution-plane"
-EP_SHA="${EP_SHA:-b4e412410e42852bd1d1ca60a7e5e31140da5f6f}"
+EP_SHA="${EP_SHA:-d7eaccbb87bd9ef761ff0e04d94fe7917b94fe91}"
 
 PUSH=0; PREP_ONLY=0; LOCAL_PLATFORM=""; NOC_ARG=""
 while [[ $# -gt 0 ]]; do
@@ -101,15 +101,14 @@ text, n_rt = re.subn(
 if n_rt != 1:
     raise SystemExit(f"ERROR: expected 1 runtime FROM in {p}, got {n_rt}")
 
-text = text.replace('microdnf --disableplugin=subscription-manager install', 'microdnf install')
-text, n_clean = re.subn(
-    r'(&&\s+microdnf clean all)',
-    '    && microdnf update --nodocs -y \\\n    \\1',
+text = text.replace('microdnf --disableplugin=subscription-manager ', 'microdnf ')
+text, n_upg = re.subn(
+    r'(?m)^RUN\s+microdnf\s+upgrade\s+-y\s+[^\n]+\\\n\s*&&\s+microdnf\s+clean\s+all\s*$',
+    'RUN microdnf update --nodocs -y \\\n    && microdnf clean all',
     text,
-    count=1,
 )
-if n_clean != 1:
-    raise SystemExit(f"ERROR: expected 1 runtime microdnf clean all in {p}, got {n_clean}")
+if n_upg != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime microdnf upgrade in {p}, got {n_upg}")
 
 if "registry.access.redhat.com" in text:
     raise SystemExit(f"ERROR: remaining registry.access.redhat.com reference in {p}")

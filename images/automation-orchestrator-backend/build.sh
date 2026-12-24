@@ -44,7 +44,7 @@ SRC_DIR="${SCRIPT_DIR}/src"
 # syntara-<sha>.tar.gz; verified present in the public repo). Bump as upstream
 # advances.
 SYNTARA_URL="https://github.com/syntara-orchestration/syntara"
-SYNTARA_SHA="${SYNTARA_SHA:-5d9ba6e112ae971a3552728f9801046d339a7ade}"
+SYNTARA_SHA="${SYNTARA_SHA:-d2b462ed18e39bab6762f1225f54b939ce2cc80d}"
 
 # --- Flags ------------------------------------------------------------------
 
@@ -125,34 +125,44 @@ text, n_b_arg = re.subn(
 if n_b_arg != 1:
     raise SystemExit(f"ERROR: expected 1 BUILDER_IMAGE ARG in {p}, got {n_b_arg}")
 
-# Rocky 9 full base needs CRB enabled for ninja-build plus python3.12 toolchain
-text, n_dnf = re.subn(
-    r'RUN dnf install --setopt=install_weak_deps=0 --nodocs -y \\',
-    lambda _: (
-        'RUN dnf install --enablerepo=crb --setopt=install_weak_deps=0 --nodocs -y \\\n'
-        '        python3.12 python3.12-pip python3.12-devel \\'
+# Install Python 3.12 toolchain in builder-base before uv install (Rocky 9 ships 3.9 by default)
+text, n_uv = re.subn(
+    r'(?m)^RUN \(command -v uv >/dev/null 2>&1 \|\| pip3\.12 install',
+    (
+        'RUN dnf install --setopt=install_weak_deps=0 --nodocs -y \\\n'
+        '        python3.12 python3.12-pip python3.12-devel \\\n'
+        '    && dnf clean all \\\n'
+        '    && (command -v uv >/dev/null 2>&1 || pip3.12 install'
     ),
     text,
 )
+if n_uv != 1:
+    raise SystemExit(f"ERROR: expected 1 builder-base uv install RUN in {p}, got {n_uv}")
+
+# Rocky 9 full base needs CRB enabled for ninja-build in syntara-builder
+text, n_dnf = re.subn(
+    r'RUN dnf install --setopt=install_weak_deps=0 --nodocs -y \\\n(\s+cmake)',
+    r'RUN dnf install --enablerepo=crb --setopt=install_weak_deps=0 --nodocs -y \\\n\1',
+    text,
+)
 if n_dnf != 1:
-    raise SystemExit(f"ERROR: expected 1 builder dnf install in {p}, got {n_dnf}")
+    raise SystemExit(f"ERROR: expected 1 syntara-builder dnf install in {p}, got {n_dnf}")
 
 text, n_rt = re.subn(
-    r'(?m)^FROM\s+registry\.access\.redhat\.com/ubi9/ubi-minimal:\S+\s*$',
-    'FROM ${RUNTIME_IMAGE}',
+    r'(?m)^FROM\s+registry\.access\.redhat\.com/ubi9/ubi-minimal:\S+(\s+AS\s+\S+)?\s*$',
+    lambda m: f"FROM ${{RUNTIME_IMAGE}}{m.group(1) or ''}",
     text,
 )
 if n_rt != 1:
     raise SystemExit(f"ERROR: expected 1 runtime FROM in {p}, got {n_rt}")
 
-text, n_clean = re.subn(
-    r'(&&\s+microdnf clean all)',
-    lambda m: '&& microdnf update --nodocs -y \\\n    ' + m.group(1),
+text, n_upg = re.subn(
+    r'(?m)^RUN\s+microdnf\s+upgrade\s+-y\s+[^\n]+&&\s+microdnf\s+clean\s+all\s*$',
+    'RUN microdnf update --nodocs -y && microdnf clean all',
     text,
-    count=1,
 )
-if n_clean != 1:
-    raise SystemExit(f"ERROR: expected 1 runtime microdnf clean all in {p}, got {n_clean}")
+if n_upg != 1:
+    raise SystemExit(f"ERROR: expected 1 runtime microdnf upgrade in {p}, got {n_upg}")
 
 if "registry.access.redhat.com" in text:
     raise SystemExit(f"ERROR: remaining registry.access.redhat.com reference in {p}")

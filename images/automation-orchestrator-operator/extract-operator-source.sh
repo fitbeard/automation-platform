@@ -28,8 +28,8 @@ extract_operator_source() {
     for B in "$work"/layers/blobs/sha256/*; do
         [ -f "$B" ] || continue
         tmp=$(mktemp -d)
-        tar -xzf "$B" -C "$tmp" 2>/dev/null || { rm -rf "$tmp"; continue; }
-        for ib in "$tmp"/blobs/sha256/*; do
+        tar -xzf "$B" -C "$tmp" 2>/dev/null || tar -xf "$B" -C "$tmp" 2>/dev/null || { rm -rf "$tmp"; continue; }
+        for ib in "$tmp"/extra_src_dir/extra-src-*.tar "$tmp"/blobs/sha256/*; do
             [ -f "$ib" ] || continue
             if tar -tf "$ib" 2>/dev/null | grep -q 'automation-orchestrator-operator-.*\.tar\.gz'; then
                 inner=$(tar -tf "$ib" | grep 'automation-orchestrator-operator-.*\.tar\.gz' | head -1)

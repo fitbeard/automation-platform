@@ -6,7 +6,7 @@ on:
       sha:
         description: 'Syntara Execution Plane commit SHA'
         required: true
-        default: 'b4e412410e42852bd1d1ca60a7e5e31140da5f6f'
+        default: 'd7eaccbb87bd9ef761ff0e04d94fe7917b94fe91'
       tag:
         description: 'Image tag (defaults to 8-char short SHA if empty)'
         required: false
