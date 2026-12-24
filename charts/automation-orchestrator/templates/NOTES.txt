@@ -5,6 +5,8 @@ Component images the operator will deploy:
   backend:         {{ .Values.relatedImages.backend }}
   ui:              {{ .Values.relatedImages.ui }}
   execution-plane: {{ .Values.relatedImages.executionPlane }}
+  script-python:   {{ .Values.relatedImages.scriptPython }}
+  script-bash:     {{ .Values.relatedImages.scriptBash }}
   temporal:        {{ .Values.relatedImages.temporal }}
   redis:           {{ .Values.relatedImages.redis }}
 {{- if .Values.postgres.enabled }}

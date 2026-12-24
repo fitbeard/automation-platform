@@ -1000,6 +1000,17 @@ spec:
                             x-kubernetes-list-type: atomic
                         type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: affinity weights must be in the range 1-100
+                      rule: (!has(self.nodeAffinity) || !has(self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAffinity)
+                        || !has(self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAntiAffinity)
+                        || !has(self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100))
                   nodeSelector:
                     additionalProperties:
                       type: string
@@ -1013,6 +1024,7 @@ spec:
                       Replicas is the number of pod replicas.
                       When omitted, the operator applies a per-component default.
                     format: int32
+                    maximum: 2147483647
                     minimum: 0
                     type: integer
                   resources:
@@ -2285,6 +2297,17 @@ spec:
                             x-kubernetes-list-type: atomic
                         type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: affinity weights must be in the range 1-100
+                      rule: (!has(self.nodeAffinity) || !has(self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAffinity)
+                        || !has(self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAntiAffinity)
+                        || !has(self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100))
                   hpa:
                     description: |-
                       HPA configures the Horizontal Pod Autoscaler for the background worker.
@@ -2302,6 +2325,7 @@ spec:
                         default: 1
                         description: MinReplicas is the lower bound for the autoscaler.
                         format: int32
+                        maximum: 2147483647
                         minimum: 1
                         type: integer
                       targetCPUUtilization:
@@ -2328,6 +2352,7 @@ spec:
                       Replicas is the number of pod replicas.
                       When omitted, the operator applies a per-component default.
                     format: int32
+                    maximum: 2147483647
                     minimum: 0
                     type: integer
                   resources:
@@ -2883,18 +2908,21 @@ spec:
                         description: MaxOverflow overrides the default max overflow
                           for this database
                         format: int32
+                        maximum: 2147483647
                         minimum: 0
                         type: integer
                       poolSize:
                         description: PoolSize overrides the default pool size for
                           this database
                         format: int32
+                        maximum: 2147483647
                         minimum: 1
                         type: integer
                       poolTimeoutSeconds:
                         description: PoolTimeoutSeconds overrides the default pool
                           timeout for this database
                         format: int32
+                        maximum: 2147483647
                         minimum: 1
                         type: integer
                       port:
@@ -2968,6 +2996,76 @@ spec:
                         type: string
                     type: object
                     x-kubernetes-map-type: atomic
+                  executionPlaneDatabase:
+                    description: |-
+                      ExecutionPlaneDatabase defines the Execution Plane database configuration.
+                      It is optional in the schema for CRD upgrade safety; the operator still
+                      requires the database Secret and uses legacy Secret resolution when this
+                      field is omitted.
+                    properties:
+                      host:
+                        description: Host overrides the default PostgreSQL host for
+                          this database
+                        minLength: 1
+                        type: string
+                      maxOverflow:
+                        description: MaxOverflow overrides the default max overflow
+                          for this database
+                        format: int32
+                        maximum: 2147483647
+                        minimum: 0
+                        type: integer
+                      poolSize:
+                        description: PoolSize overrides the default pool size for
+                          this database
+                        format: int32
+                        maximum: 2147483647
+                        minimum: 1
+                        type: integer
+                      poolTimeoutSeconds:
+                        description: PoolTimeoutSeconds overrides the default pool
+                          timeout for this database
+                        format: int32
+                        maximum: 2147483647
+                        minimum: 1
+                        type: integer
+                      port:
+                        description: Port overrides the default PostgreSQL port for
+                          this database
+                        format: int32
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      secretRef:
+                        description: |-
+                          SecretRef references a Secret containing database credentials
+                          Required keys: database, username, password
+                        properties:
+                          name:
+                            default: ""
+                            description: |-
+                              Name of the referent.
+                              This field is effectively required, but due to backwards compatibility is
+                              allowed to be empty. Instances of this type with an empty value here are
+                              almost certainly wrong.
+                              More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                            type: string
+                        type: object
+                        x-kubernetes-map-type: atomic
+                      sslMode:
+                        description: SSLMode overrides the default SSL mode for this
+                          database
+                        enum:
+                        - disable
+                        - allow
+                        - prefer
+                        - require
+                        - verify-ca
+                        - verify-full
+                        type: string
+                    required:
+                    - secretRef
+                    type: object
                   host:
                     description: Host is the default PostgreSQL host (can be overridden
                       per database)
@@ -2978,6 +3076,7 @@ spec:
                     description: MaxOverflow is the maximum number of additional connections
                       beyond PoolSize
                     format: int32
+                    maximum: 2147483647
                     minimum: 0
                     type: integer
                   poolSize:
@@ -2985,6 +3084,7 @@ spec:
                     description: PoolSize is the maximum number of persistent connections
                       in the database connection pool
                     format: int32
+                    maximum: 2147483647
                     minimum: 1
                     type: integer
                   poolTimeoutSeconds:
@@ -2992,6 +3092,7 @@ spec:
                     description: PoolTimeoutSeconds is the number of seconds to wait
                       for a connection from the pool
                     format: int32
+                    maximum: 2147483647
                     minimum: 1
                     type: integer
                   port:
@@ -3026,18 +3127,21 @@ spec:
                         description: MaxOverflow overrides the default max overflow
                           for this database
                         format: int32
+                        maximum: 2147483647
                         minimum: 0
                         type: integer
                       poolSize:
                         description: PoolSize overrides the default pool size for
                           this database
                         format: int32
+                        maximum: 2147483647
                         minimum: 1
                         type: integer
                       poolTimeoutSeconds:
                         description: PoolTimeoutSeconds overrides the default pool
                           timeout for this database
                         format: int32
+                        maximum: 2147483647
                         minimum: 1
                         type: integer
                       port:
@@ -4202,6 +4306,17 @@ spec:
                                 x-kubernetes-list-type: atomic
                             type: object
                         type: object
+                        x-kubernetes-validations:
+                        - message: affinity weights must be in the range 1-100
+                          rule: (!has(self.nodeAffinity) || !has(self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                            || self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                            p.weight >= 1 && p.weight <= 100)) && (!has(self.podAffinity)
+                            || !has(self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                            || self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                            p.weight >= 1 && p.weight <= 100)) && (!has(self.podAntiAffinity)
+                            || !has(self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                            || self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                            p.weight >= 1 && p.weight <= 100))
                       nodeSelector:
                         additionalProperties:
                           type: string
@@ -4216,6 +4331,7 @@ spec:
                           Replicas is the number of pod replicas.
                           When omitted, the operator applies a per-component default.
                         format: int32
+                        maximum: 2147483647
                         minimum: 0
                         type: integer
                       resources:
@@ -4600,6 +4716,44 @@ spec:
                     description: |-
                       CASecretRef references a Secret containing the internal CA certificate.
                       Required key: ca.crt
+                    properties:
+                      name:
+                        default: ""
+                        description: |-
+                          Name of the referent.
+                          This field is effectively required, but due to backwards compatibility is
+                          allowed to be empty. Instances of this type with an empty value here are
+                          almost certainly wrong.
+                          More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                        type: string
+                    type: object
+                    x-kubernetes-map-type: atomic
+                  executionPlaneAPICertSecretRef:
+                    description: |-
+                      ExecutionPlaneAPICertSecretRef references a kubernetes.io/tls Secret for the Execution Plane API service.
+                      Required keys: tls.crt, tls.key
+                      The certificate must be signed by the CA in caSecretRef and include the Execution Plane API
+                      Service names as subject alternative names ({cr-name}-execution-plane-api,
+                      {cr-name}-execution-plane-api.{namespace}.svc, {cr-name}-execution-plane-api.{namespace}.svc.cluster.local).
+                    properties:
+                      name:
+                        default: ""
+                        description: |-
+                          Name of the referent.
+                          This field is effectively required, but due to backwards compatibility is
+                          allowed to be empty. Instances of this type with an empty value here are
+                          almost certainly wrong.
+                          More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                        type: string
+                    type: object
+                    x-kubernetes-map-type: atomic
+                  executionPlaneCallbackCertSecretRef:
+                    description: |-
+                      ExecutionPlaneCallbackCertSecretRef references a kubernetes.io/tls Secret holding the
+                      Execution Plane worker client certificate for callbacks to the Automation Orchestrator backend.
+                      Required keys: tls.crt, tls.key
+                      The certificate must be signed by the CA in caSecretRef; its CN is admitted in the backend
+                      mutual-TLS allowlist alongside the other service identities.
                     properties:
                       name:
                         default: ""
@@ -5597,6 +5751,17 @@ spec:
                             x-kubernetes-list-type: atomic
                         type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: affinity weights must be in the range 1-100
+                      rule: (!has(self.nodeAffinity) || !has(self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAffinity)
+                        || !has(self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAntiAffinity)
+                        || !has(self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100))
                   nodeSelector:
                     additionalProperties:
                       type: string
@@ -5610,6 +5775,7 @@ spec:
                       Replicas is the number of pod replicas.
                       When omitted, the operator applies a per-component default.
                     format: int32
+                    maximum: 2147483647
                     minimum: 0
                     type: integer
                   resources:
@@ -6882,6 +7048,17 @@ spec:
                             x-kubernetes-list-type: atomic
                         type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: affinity weights must be in the range 1-100
+                      rule: (!has(self.nodeAffinity) || !has(self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAffinity)
+                        || !has(self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100)) && (!has(self.podAntiAffinity)
+                        || !has(self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution)
+                        || self.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.all(p,
+                        p.weight >= 1 && p.weight <= 100))
                   nodeSelector:
                     additionalProperties:
                       type: string
@@ -6895,6 +7072,7 @@ spec:
                       Replicas is the number of pod replicas.
                       When omitted, the operator applies a per-component default.
                     format: int32
+                    maximum: 2147483647
                     minimum: 0
                     type: integer
                   resources:
@@ -7291,6 +7469,44 @@ spec:
                     required:
                     - ready
                     type: object
+                  executionPlaneAPI:
+                    description: |-
+                      ExecutionPlaneAPI component status. The Execution Plane ships with
+                      every Automation Orchestrator and its readiness gates Ready.
+                    properties:
+                      ready:
+                        description: Ready indicates if the component is ready
+                        type: boolean
+                      readyReplicas:
+                        description: ReadyReplicas is the number of ready replicas
+                        format: int32
+                        type: integer
+                      replicas:
+                        description: Replicas is the total number of replicas
+                        format: int32
+                        type: integer
+                    required:
+                    - ready
+                    type: object
+                  executionPlaneWorker:
+                    description: |-
+                      ExecutionPlaneWorker component status. The Execution Plane ships with
+                      every Automation Orchestrator and its readiness gates Ready.
+                    properties:
+                      ready:
+                        description: Ready indicates if the component is ready
+                        type: boolean
+                      readyReplicas:
+                        description: ReadyReplicas is the number of ready replicas
+                        format: int32
+                        type: integer
+                      replicas:
+                        description: Replicas is the total number of replicas
+                        format: int32
+                        type: integer
+                    required:
+                    - ready
+                    type: object
                   redis:
                     description: Redis component status
                     properties:
@@ -7454,6 +7670,22 @@ spec:
                     description: ClientCert is the checksum of the client certificate
                       secret
                     type: string
+                  epCredentialEncryptionKey:
+                    description: EPCredentialEncryptionKey is the checksum of the
+                      Execution Plane credential encryption key secret
+                    type: string
+                  executionPlaneAPITLS:
+                    description: ExecutionPlaneAPITLS is the checksum of the Execution
+                      Plane API TLS certificate secret
+                    type: string
+                  executionPlaneCallbackTLS:
+                    description: ExecutionPlaneCallbackTLS is the checksum of the
+                      Execution Plane callback TLS certificate secret
+                    type: string
+                  executionPlaneDB:
+                    description: ExecutionPlaneDB is the checksum of the composed
+                      Execution Plane database URL secret
+                    type: string
                   fileStorageCACert:
                     description: FileStorageCACert is the checksum of the file storage
                       CA certificate secret
@@ -7472,6 +7704,10 @@ spec:
                   jwtPrimary:
                     description: JWTPrimary is the checksum of the JWT primary key
                       secret
+                    type: string
+                  jwtPublic:
+                    description: JWTPublic is the checksum of the derived Execution
+                      Plane JWT public key secret
                     type: string
                   otelAPIKey:
                     description: OtelAPIKey is the checksum of the OTEL API key secret

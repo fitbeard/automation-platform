@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Operator image tag'
         required: true
-        default: '2026.8-1793802659.0'
+        default: '2026.8-1797450686.0'
       source-registry:
         description: 'Source OCI registry host (override for air-gapped mirrors)'
         required: false

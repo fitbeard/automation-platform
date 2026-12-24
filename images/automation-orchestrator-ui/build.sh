@@ -27,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="${SCRIPT_DIR}/src"
 
 SYNTARA_URL="https://github.com/syntara-orchestration/syntara"
-SYNTARA_SHA="${SYNTARA_SHA:-5d9ba6e112ae971a3552728f9801046d339a7ade}"
+SYNTARA_SHA="${SYNTARA_SHA:-d2b462ed18e39bab6762f1225f54b939ce2cc80d}"
 DEBRAND_DIR="${SCRIPT_DIR}/debrand"
 AP_NAME="${AP_NAME:-Automation Platform}"
 AP_SHORT_NAME="${AP_SHORT_NAME:-AP}"

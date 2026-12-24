@@ -45,12 +45,20 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if .Values.operatorVersion }}
+            - name: OPERATOR_VERSION
+              value: {{ .Values.operatorVersion | quote }}
+            {{- end }}
             - name: RELATED_IMAGE_BACKEND
               value: {{ .Values.relatedImages.backend | quote }}
             - name: RELATED_IMAGE_UI
               value: {{ .Values.relatedImages.ui | quote }}
             - name: RELATED_IMAGE_EXECUTION_PLANE
               value: {{ .Values.relatedImages.executionPlane | quote }}
+            - name: RELATED_IMAGE_SCRIPT_PYTHON
+              value: {{ .Values.relatedImages.scriptPython | quote }}
+            - name: RELATED_IMAGE_SCRIPT_BASH
+              value: {{ .Values.relatedImages.scriptBash | quote }}
             - name: RELATED_IMAGE_TEMPORAL
               value: {{ .Values.relatedImages.temporal | quote }}
             - name: RELATED_IMAGE_REDIS
