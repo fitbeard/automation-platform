@@ -1,0 +1,31 @@
+---
+- name: Import MCP configuration tasks
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Pull MCP image
+  community.docker.docker_image:
+    name: "{{ mcp_image_url }}"
+    source: pull
+
+- name: Destroy MCP containers
+  community.docker.docker_compose_v2:
+    project_name: mcp
+    project_src: "{{ mcp_directory }}"
+    state: absent
+
+- name: Start MCP containers
+  community.docker.docker_compose_v2:
+    project_name: mcp
+    project_src: "{{ mcp_directory }}"
+    renew_anon_volumes: true
+    state: present
+
+- name: Ensure MCP server is reachable
+  ansible.builtin.uri:
+    url: "{{ 'http' if (mcp_nginx_disable_https | bool) else 'https' }}://{{ mcp_cluster_node_host_id | fitbeard.awx.ipv6_wrap }}:{{ mcp_nginx_http_port if (mcp_nginx_disable_https | bool) else mcp_nginx_https_port }}/api/v1/health" # noqa: yaml[line-length]
+    validate_certs: "{{ not (mcp_nginx_disable_https | bool) }}"
+    ca_path: "{{ omit if (mcp_nginx_disable_https | bool) else (ap_ca_directory ~ '/pki/extracted/pem/tls-ca-bundle.pem') }}"
+  register: _mcp_ready
+  until: _mcp_ready.status == 200
+  retries: 30
+  delay: 10

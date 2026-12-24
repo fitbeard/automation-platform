@@ -344,3 +344,45 @@ eda_podman_mounts:
     source: /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
     target: "{{ ap_ca_trust_bundle }}"
     read_only: true
+
+# MCP configuration defaults
+mcp_no_log: true
+
+mcp_uid: 1000
+mcp_gid: 0
+
+## Must be one of ['setup', 'upgrade']
+mcp_tasks: setup
+
+mcp_cluster_node_host_id: "{{ ansible_fqdn }}"
+mcp_hostname: ""
+
+mcp_image_tag: 625f8e99
+mcp_image: mcp-server
+mcp_image_registry: quay.io
+mcp_image_url: "{{ mcp_image_registry }}/fitbeard/automation-platform/{{ mcp_image }}:{{ mcp_image_tag }}"
+
+mcp_directory: /opt/mcp
+
+mcp_port: 3000
+mcp_nginx_disable_https: false
+mcp_nginx_disable_hsts: false
+mcp_nginx_hsts_max_age: 63072000
+mcp_nginx_http_port: 8086
+mcp_nginx_https_port: 8448
+mcp_nginx_https_protocols:
+  - TLSv1.2
+  - TLSv1.3
+mcp_nginx_client_max_body_size: 5m
+mcp_nginx_user_headers: []
+
+mcp_tls_crt: ""
+mcp_tls_key: ""
+
+mcp_base_url: "{{ gateway_hostname }}"
+mcp_allow_write_operations: false
+mcp_ignore_certificate_errors: false
+mcp_skills_enabled: false
+mcp_session_timeout: 1200
+mcp_enable_metrics: false
+mcp_extra_settings: []

@@ -20,6 +20,9 @@ awx-receptor-behind-hop-1.demo.io
 awx-1.demo.io
 awx-2.demo.io
 
+[mcp]
+awx-1.demo.io
+
 [haproxy]
 awx-1.demo.io
 awx-2.demo.io

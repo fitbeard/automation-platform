@@ -1,0 +1,31 @@
+---
+- name: Create MCP directories
+  ansible.builtin.file:
+    name: "{{ directory.name }}"
+    mode: "{{ directory.mode }}"
+    owner: "{{ directory.owner | default('root') }}"
+    group: "{{ directory.group | default('root') }}"
+    state: directory
+  with_items:
+    - {name: "{{ mcp_directory }}", mode: "0o755"}
+  loop_control:
+    loop_var: directory
+
+- name: Template MCP configuration files
+  ansible.builtin.template:
+    src: "{{ config.src }}"
+    dest: "{{ mcp_directory }}/{{ config.dst }}"
+    mode: "{{ config.mode }}"
+    owner: "{{ config.owner | default('root') }}"
+    group: "{{ config.group | default('root') }}"
+  with_items:
+    - {src: docker-compose.yml.j2, dst: docker-compose.yml, mode: "0o600"}
+    - {src: mcp-nginx.conf.j2, dst: mcp-nginx.conf, mode: "0o640", owner: "{{ mcp_uid }}", group: "{{ mcp_gid }}"}
+  loop_control:
+    loop_var: config
+  no_log: "{{ mcp_no_log }}"
+  register: mcp_configs
+
+- name: Import MCP TLS configuration tasks
+  ansible.builtin.import_tasks: tls.yml
+  when: not mcp_nginx_disable_https | bool

@@ -1,0 +1,26 @@
+services:
+  mcp:
+    image: {{ mcp_image_url }}
+    container_name: mcp
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      BASE_URL: "{{ mcp_base_url }}"
+      MCP_SERVER_URL: "{{ mcp_hostname if (mcp_hostname | length > 0) else (('http' if (mcp_nginx_disable_https | bool) else 'https') ~ '://' ~ (mcp_cluster_node_host_id | fitbeard.awx.ipv6_wrap) ~ ':' ~ (mcp_nginx_http_port if (mcp_nginx_disable_https | bool) else mcp_nginx_https_port)) }}"
+      MCP_PORT: "{{ mcp_port }}"
+      ALLOW_WRITE_OPERATIONS: "{{ mcp_allow_write_operations | bool | lower }}"
+      IGNORE_CERTIFICATE_ERRORS: "{{ mcp_ignore_certificate_errors | bool | lower }}"
+      SKILLS_ENABLED: "{{ mcp_skills_enabled | bool | lower }}"
+      SESSION_TIMEOUT: "{{ mcp_session_timeout }}"
+      ENABLE_METRICS: "{{ mcp_enable_metrics | bool | lower }}"
+      NODE_EXTRA_CA_CERTS: "{{ ap_ca_trust_bundle }}"
+{% for item in mcp_extra_settings %}
+      {{ item.setting }}: "{{ item.value }}"
+{% endfor %}
+    volumes:
+      - "{{ mcp_directory }}/mcp-nginx.conf:/etc/nginx/nginx.conf:ro"
+      - "{{ ap_ca_directory }}/pki/extracted:/etc/pki/ca-trust/extracted:z"
+{% if not mcp_nginx_disable_https | bool %}
+      - "{{ mcp_directory }}/mcp.crt:/etc/mcp/mcp.crt:ro"
+      - "{{ mcp_directory }}/mcp.key:/etc/mcp/mcp.key:ro"
+{% endif %}
