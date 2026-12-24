@@ -261,7 +261,6 @@ eda_uid: 1001
 eda_gid: 0
 eda_nginx_gid: 0
 eda_pg_uid: 999
-eda_redis_uid: 999
 
 ## Must be one of ['setup', 'upgrade']
 eda_tasks: setup
@@ -272,9 +271,9 @@ eda_cluster_node_host_id: "{{ ansible_fqdn }}"
 
 eda_hostname: "{{ undef(hint='You must specify a AP frontend address with protocol e.g. https://eda.demo.io') }}"
 
-eda_server_image_tag: 1.2.15
+eda_server_image_tag: 1.3.17
 eda_server_image: eda-server
-eda_ui_image_tag: 2.6.16
+eda_ui_image_tag: 2.7.16
 eda_ui_image: eda-ui
 eda_image_registry: quay.io
 eda_server_image_url: "{{ eda_image_registry }}/fitbeard/automation-platform/{{ eda_server_image }}:{{ eda_server_image_tag }}"
@@ -310,24 +309,6 @@ eda_pg_crt_auth: false
 eda_pg_tls_crt: ""
 eda_pg_tls_key: ""
 
-## Redis
-eda_external_redis: false
-eda_redis_version: 7
-## Must be one of ['standalone', 'cluster']
-## Only external Redis topology supports cluster mode
-eda_redis_mode: standalone
-## Only used if Redis mode is cluster. Comma separated list of host:port values for all Redis cluster nodes.
-# eda_redis_cluster_hostnames: ""
-eda_redis_disable_tls: false
-eda_redis_cache_db: 3
-# Using non-standard port to avoid conflicts with Gateway Redis in case both are running on the same host
-eda_redis_port: 6383
-eda_redis_hostname: 127.0.0.1
-eda_redis_username: eda
-eda_redis_password: eda-password
-eda_redis_tls_crt: ""
-eda_redis_tls_key: ""
-
 eda_nginx_disable_hsts: false
 eda_nginx_hsts_max_age: 63072000
 eda_nginx_http_port: 8081
@@ -355,5 +336,5 @@ eda_activation_workers: 1
 eda_podman_mounts:
   - type: bind
     source: /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
-    target: /etc/pki/tls/certs/ca-bundle.crt
+    target: "{{ ap_ca_trust_bundle }}"
     read_only: true

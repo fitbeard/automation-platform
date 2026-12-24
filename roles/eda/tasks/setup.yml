@@ -26,7 +26,7 @@
   when:
     - eda_configs is changed | bool
       or ((eda_postgres_configs is changed | bool or eda_pg_tls_crt_result.changed
-      or eda_pg_tls_key_result.changed or eda_redis_tls_crt_result.changed or eda_redis_tls_key_result.changed)
+      or eda_pg_tls_key_result.changed)
       and eda_cluster_node_type == 'primary' and not eda_external_database)
       or ((ap_ca_crt_result is defined and ap_ca_crt_result.changed)
       or (ap_custom_ca_crt_result is defined and ap_custom_ca_crt_result.changed))

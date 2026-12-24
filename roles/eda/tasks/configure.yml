@@ -27,8 +27,6 @@
   with_items:
     - {src: docker-compose.yml.j2, dst: docker-compose.yml, mode: "0o600"}
     - {src: settings.yaml.j2, dst: settings.yaml, mode: "0o600", owner: "{{ eda_uid }}", group: "{{ eda_gid }}"}
-    - {src: redis.conf.j2, dst: redis.conf, mode: "0o664", owner: "{{ eda_redis_uid }}", group: "{{ eda_gid }}", create: "{{ eda_cluster_node_type == 'primary' and not eda_external_redis | bool }}"} # noqa: yaml[line-length]
-    - {src: redis-users.acl.j2, dst: redis-users.acl, mode: "0o600", owner: "{{ eda_redis_uid }}", group: "{{ eda_gid }}", create: "{{ eda_cluster_node_type == 'primary' and not eda_external_redis | bool }}"} # noqa: yaml[line-length]
     - {src: eda-nginx.conf.j2, dst: eda-nginx.conf, mode: "0o640", owner: "{{ eda_uid }}", group: "{{ eda_gid }}"}
     - {src: SECRET_KEY.j2, dst: SECRET_KEY, mode: "0o600", owner: "{{ eda_uid }}", group: "{{ eda_gid }}"}
     - {src: launch_eda_api.sh.j2, dst: launch_eda_api.sh, mode: "0o744", owner: "{{ eda_uid }}", group: "{{ eda_gid }}"}
@@ -38,6 +36,16 @@
   no_log: "{{ eda_no_log }}"
   register: eda_configs
   when: config.create | default(True) | bool
+
+- name: Remove legacy EDA Redis configuration files
+  ansible.builtin.file:
+    path: "{{ eda_directory }}/{{ item }}"
+    state: absent
+  loop:
+    - redis.conf
+    - redis-users.acl
+    - redis.crt
+    - redis.key
 
 - name: Create Postgres directories
   ansible.builtin.file:

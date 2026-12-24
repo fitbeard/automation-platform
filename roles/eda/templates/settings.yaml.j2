@@ -12,27 +12,13 @@ DEBUG: {{ eda_debug | bool }}
 DEPLOYMENT_TYPE: podman
 STATIC_ROOT: /var/lib/eda/static
 STATIC_URL: /api/eda/static/
-{% if eda_redis_mode == 'cluster' %}
-MQ_REDIS_HA_CLUSTER_HOSTS: '{{ eda_redis_cluster_hostnames }}'
-{% else %}
-MQ_HOST: '{{ eda_redis_hostname }}'
-MQ_PORT: '{{ eda_redis_port }}'
-MQ_DB: '{{ eda_redis_cache_db }}'
-{% endif %}
-MQ_USER: '{{ eda_redis_username }}'
-MQ_USER_PASSWORD: '{{ eda_redis_password }}'
-{% if not eda_redis_disable_tls | bool %}
-MQ_CLIENT_CACERT_PATH: '{{ ap_ca_trust_bundle }}'
-MQ_CLIENT_CERT_PATH: '/etc/eda/redis.crt'
-MQ_CLIENT_KEY_PATH: '/etc/eda/redis.key'
-{% endif %}
 PGSSLMODE: '{{ eda_pg_sslmode }}'
 PGSSLROOTCERT: '{{ ap_ca_trust_bundle }}'
 {% if eda_pg_crt_auth | bool %}
 PGSSLCERT: '/etc/eda/postgresql.crt'
 PGSSLKEY: '/etc/eda/postgresql.key'
 {% endif %}
-PODMAN_EXTRA_ARGS: '@json {"security_opt": ["disable"], "network_mode": "host", "environment": {"SSL_CERT_FILE": "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "REQUESTS_CA_BUNDLE": "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"}}'
+PODMAN_EXTRA_ARGS: '@json {"security_opt": ["disable"], "network_mode": "host", "environment": {"SSL_CERT_FILE": "{{ ap_ca_trust_bundle }}", "REQUESTS_CA_BUNDLE": "{{ ap_ca_trust_bundle }}"}}'
 PODMAN_MOUNTS: '@json {{ eda_podman_mounts | to_json }}'
 PODMAN_SOCKET_URL: 'tcp://127.0.0.1:8888'
 {% if eda_type in ['hybrid', 'worker'] %}
@@ -72,3 +58,9 @@ EVENT_STREAM_MTLS_BASE_URL: '@none None'
 {{ item.setting }}: {{ item.value }}
 {% endif %}
 {% endfor %}
+
+{% if feature_flags is defined %}
+{% for flag_name, flag_value in feature_flags.items() %}
+{{ flag_name | upper }}: {{ flag_value | bool }}
+{% endfor %}
+{% endif %}
