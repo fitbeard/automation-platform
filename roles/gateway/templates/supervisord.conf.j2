@@ -19,8 +19,8 @@ redirect_stderr=true
 [program:uwsgi]
 command = uwsgi /etc/ansible-automation-platform/gateway/uwsgi.ini
 autorestart = true
-stopwaitsecs = 1
-stopsignal = KILL
+stopwaitsecs = 30
+stopsignal = TERM
 stopasgroup = true
 killasgroup = true
 stdout_logfile = /dev/stdout

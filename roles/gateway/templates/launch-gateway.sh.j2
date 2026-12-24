@@ -54,27 +54,18 @@ EOF
 }
 
 update_user_password() {
-${GATEWAY_PYTHON} << EOF
-import os
-import django
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "aap_gateway_api.settings")
-django.setup()
-from aap_gateway_api.models import User
-user = User.objects.filter(username='$DJANGO_SUPERUSER_USERNAME').first()
-user.password='$DJANGO_SUPERUSER_PASSWORD'
-user.save()
-EOF
+    ${GATEWAY_MANAGE} update_password --username="${DJANGO_SUPERUSER_USERNAME}" --password="${DJANGO_SUPERUSER_PASSWORD}"
 }
 
 until database_ready; do
     echo "$(timestamp) Waiting until the database is ready..."
     sleep 5
 done
-echo ${timestamp} Database is ready for connections
+echo "$(timestamp) Database is ready for connections"
 
 if [ ${CONTAINER_NUMBER} -eq 1 ] ; then
     # If multiple services are starting up we only want migrations and user creation to run on the first node
-    echo ${timestamp} Running migrations since I am container ${CONTAINER_NUMBER}
+    echo "$(timestamp) Running migrations since I am container ${CONTAINER_NUMBER}"
     ${GATEWAY_MANAGE} migrate --noinput
     export DJANGO_SUPERUSER_PASSWORD=$(get_admin_password)
     export DJANGO_SUPERUSER_USERNAME=$(get_admin_username)
@@ -89,7 +80,7 @@ if [ ${CONTAINER_NUMBER} -eq 1 ] ; then
 else
     # Other containers need to wait until node 1 has competed migrations
     until [ $(${GATEWAY_MANAGE} showmigrations | grep '\[ \]' | wc -l) == 0 ]; do
-        echo "${timestamp} Waiting for all migrations to be applied by node 1"
+        echo "$(timestamp) Waiting for all migrations to be applied by node 1"
         sleep 3
     done
 fi

@@ -36,7 +36,7 @@
     _gateway_init_env:
       DJANGO_SUPERUSER_PASSWORD: "{{ gateway_admin_password }}"
       REDIS_URL: "{{ gateway_redis_url }}"
-      REQUESTS_CA_BUNDLE: "/etc/pki/tls/certs/ca-bundle.crt"
+      REQUESTS_CA_BUNDLE: "{{ ap_ca_trust_bundle }}"
 
 - name: Add database password to gateway init environment
   ansible.builtin.set_fact:

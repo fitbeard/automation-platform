@@ -366,6 +366,76 @@ kubectl exec -n ansible "$GW_POD" -c api -- aap-gateway-manage shell --no-import
 After step 4 the next reconcile runs cleanly — `migrate_service_data`
 no longer trips on the orphan, no 503 from envoy.
 
+## Enabling install-time feature flags after bootstrap
+
+Install-time feature flags such as `FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED` are
+seeded into each component's `dab_feature_flags_aapflag` table only during
+initial database bootstrap. Enabling the flag later in configuration (via
+`feature_flags` in Ansible roles or `spec.feature_flags` / `spec.extra_settings`
+in Kubernetes) sets the Django setting, but does not overwrite existing database
+rows.
+
+After enabling the flag in configuration and restarting/reconciling the
+services, update the existing `AAPFlag` row in each deployed component so the
+shared resource UUID is preserved.
+
+Docker Compose (run on the primary node):
+
+```bash
+# Gateway
+docker exec gateway-api aap-gateway-manage shell --no-imports -c \
+  "from ansible_base.feature_flags.models import AAPFlag; \
+   f = AAPFlag.objects.get(name='FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED'); \
+   f.value = 'True'; f.save()"
+
+# Controller (AWX)
+docker exec awx-task awx-manage shell -c \
+  "from ansible_base.feature_flags.models import AAPFlag; \
+   f = AAPFlag.objects.get(name='FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED'); \
+   f.value = 'True'; f.save()"
+
+# EDA
+docker exec eda-api aap-eda-manage shell -c \
+  "from ansible_base.feature_flags.models import AAPFlag; \
+   f = AAPFlag.objects.get(name='FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED'); \
+   f.value = 'True'; f.save()"
+```
+
+Kubernetes (replace `<ns>` and pod selectors as needed):
+
+```bash
+GW_POD=$(kubectl get pod -n <ns> -l app.kubernetes.io/component=aap-gateway \
+  -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -n <ns> "$GW_POD" -c api -- aap-gateway-manage shell --no-imports -c \
+  "from ansible_base.feature_flags.models import AAPFlag; \
+   f = AAPFlag.objects.get(name='FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED'); \
+   f.value = 'True'; f.save()"
+
+AWX_POD=$(kubectl get pod -n <ns> -l app.kubernetes.io/component=awx-task \
+  -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -n <ns> "$AWX_POD" -c awx-task -- awx-manage shell -c \
+  "from ansible_base.feature_flags.models import AAPFlag; \
+   f = AAPFlag.objects.get(name='FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED'); \
+   f.value = 'True'; f.save()"
+
+EDA_POD=$(kubectl get pod -n <ns> -l app.kubernetes.io/component=eda-api \
+  -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -n <ns> "$EDA_POD" -- aap-eda-manage shell -c \
+  "from ansible_base.feature_flags.models import AAPFlag; \
+   f = AAPFlag.objects.get(name='FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED'); \
+   f.value = 'True'; f.save()"
+```
+
+Verify that every component reports the flag as enabled and that the Gateway
+OIDC discovery document exposes `aap_controller_automation_job`:
+
+```bash
+curl -sS -u admin:<password> https://<gateway-host>/api/gateway/v1/feature_flags_state/
+curl -sS -u admin:<password> https://<gateway-host>/api/controller/v2/feature_flags_state/
+curl -sS -u admin:<password> https://<gateway-host>/api/eda/v1/feature_flags_state/
+curl -sSL https://<gateway-host>/o/.well-known/openid-configuration/
+```
+
 ## Contributing
 
 Install the local development dependencies and hooks:

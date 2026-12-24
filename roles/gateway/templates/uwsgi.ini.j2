@@ -4,13 +4,15 @@ log-format = [pid: %(pid)|app: -|req: -/-] %(addr) (%(user)) {%(vars) vars in %(
 socket = 127.0.0.1:{{ gateway_uwsgi_port }}
 processes = {{ gateway_uwsgi_processes }}
 listen = {{ gateway_uwsgi_listen_queue_size }}
-buffer-size = 10240
+buffer-size = 32768
 master = true
 vacuum = true
 no-orphans = true
 lazy-apps = true
 manage-script-name = true
 mount = /=aap_gateway_api.wsgi:application
+max-requests = 1000
+die-on-term = true
 
 harakiri = {{ gateway_uwsgi_timeout }}
 harakiri-graceful-timeout = {{ gateway_uwsgi_timeout_grace_period }}

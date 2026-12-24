@@ -10,6 +10,7 @@ services:
       DATABASE_PASSWORD: "{{ gateway_pg_password }}"
 {% endif %}
       REDIS_URL: "{{ gateway_redis_url }}"
+      REQUESTS_CA_BUNDLE: "{{ ap_ca_trust_bundle }}"
 {% if gateway_cluster_node_type == 'primary' %}
       CONTAINER_NUMBER: "1"
 {% endif %}
