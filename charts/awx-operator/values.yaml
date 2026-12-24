@@ -6,7 +6,7 @@ replicaCount: 1
 # -- Operator container image
 image:
   repository: quay.io/fitbeard/automation-platform/awx-operator
-  tag: 2.7-1794591068.0
+  tag: 2.7-1797549890.1
   pullPolicy: IfNotPresent
 
 # -- Pull secrets for private registries hosting the operator/EE/AWX images

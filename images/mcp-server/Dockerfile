@@ -14,7 +14,7 @@ RUN gcc -std=gnu99 -O2 -g -o dumb-init dumb-init.c
 
 FROM ${BASE_IMAGE} AS builder
 USER root
-RUN microdnf module enable -y nodejs:22 \
+RUN microdnf module enable -y nodejs:24 \
     && microdnf install --setopt=install_weak_deps=0 --nodocs -y nodejs npm \
     && microdnf clean all
 WORKDIR /app
@@ -47,7 +47,7 @@ USER root
 # into the base layer (curl 7.76.1-43 -> -44.el9_9.1 clears 14 highs; expat ->
 # -9.el9_9.8) — it must run AFTER install so pre-installed base packages upgrade.
 RUN microdnf module reset -y php nginx \
-    && microdnf module enable -y nodejs:22 nginx:1.26 \
+    && microdnf module enable -y nodejs:24 nginx:1.26 \
     && microdnf install --setopt=install_weak_deps=0 --nodocs -y \
     nodejs \
     ca-certificates \
@@ -76,8 +76,8 @@ COPY --from=builder /app/dist ./dist
 COPY src/data/ ./data/
 # "skills": bundle the public aap-skills SKILL.md packages + shared context
 # at the paths the server reads — SKILLS_PATH (/app/skills) + SHARED_CONTEXT_PATH
-# (/app/context). loadSkills() recurses these for SKILL.md. skills_enabled defaults
-# to false upstream, so we flip SKILLS_ENABLED=true below (we ship the packages).
+# (/app/context). Default SKILLS_ENABLED=false (matching upstream default);
+# set SKILLS_ENABLED=true at runtime to opt in to the bundled advisory skills.
 COPY skills/skills/ /app/skills/
 COPY skills/context/ /app/context/
 COPY --from=dumb_init_build /deps/dumb-init/dumb-init /usr/local/bin
@@ -85,13 +85,17 @@ COPY --from=dumb_init_build /deps/dumb-init/dumb-init /usr/local/bin
 USER 1000
 EXPOSE 8086
 
+ARG MCP_SERVER_NAME="ap"
+
 ENV BASE_URL="" \
     NODE_ENV=production \
     MCP_PORT=3000 \
+    MCP_SERVER_NAME="${MCP_SERVER_NAME}" \
     IGNORE_CERTIFICATE_ERRORS="" \
     SESSION_TIMEOUT="1200" \
     ENABLE_METRICS="" \
-    SKILLS_ENABLED="true" \
+    ENABLE_ANALYTICS="false" \
+    SKILLS_ENABLED="false" \
     SKILLS_PATH="/app/skills" \
     SHARED_CONTEXT_PATH="/app/context"
 

@@ -6,11 +6,19 @@ on:
       tag:
         description: 'Set image tag'
         required: true
-        default: '2.7.20261116'
+        default: '2.7.20261214'
       source-registry:
         description: 'Source OCI registry host (override for air-gapped mirrors)'
         required: false
         default: 'registry.redhat.io'
+      ap-name:
+        description: 'Product display name used in UI and API branding'
+        required: false
+        default: 'Automation Platform'
+      ap-short-name:
+        description: 'Short product acronym used in UI labels'
+        required: false
+        default: 'AP'
 
 jobs:
   image:
@@ -42,6 +50,8 @@ jobs:
       - name: Build images
         env:
           SOURCE_REGISTRY: ${{ github.event.inputs.source-registry || 'registry.redhat.io' }}
+          AP_NAME: ${{ github.event.inputs.ap-name || 'Automation Platform' }}
+          AP_SHORT_NAME: ${{ github.event.inputs.ap-short-name || 'AP' }}
         run: |
           cd images/gateway && \
           chmod +x build.sh && \

@@ -2,6 +2,15 @@ name: build-mcp-server
 
 on:
   workflow_dispatch:
+    inputs:
+      ap-name:
+        description: 'Product display name used in OpenAPI metadata'
+        required: false
+        default: 'Automation Platform'
+      ap-short-name:
+        description: 'Short product acronym (also sets default MCP_SERVER_NAME in lowercase)'
+        required: false
+        default: 'AP'
 
 jobs:
   image:
@@ -24,6 +33,9 @@ jobs:
           password: ${{ secrets.QUAY_ROBOT_TOKEN }}
 
       - name: Build image
+        env:
+          AP_NAME: ${{ github.event.inputs.ap-name || 'Automation Platform' }}
+          AP_SHORT_NAME: ${{ github.event.inputs.ap-short-name || 'AP' }}
         run: |
           cd images/mcp-server && \
           chmod +x build.sh && \

@@ -1,36 +1,26 @@
-From 8f85356f3e2b7f50791a1c896d19a3f57466037c Mon Sep 17 00:00:00 2001
+From f3fcbb1ddb2e5431f4ae2fb0dcf2ad6fdcf1e7c9 Mon Sep 17 00:00:00 2001
 From: AAP Rebuild <aap-rebuild-bot@localhost>
-Date: Sun, 22 Nov 2026 00:43:33 +0200
-Subject: [PATCH] patch: nginx Vite UI asset locations and hardening
+Date: Thu, 24 Dec 2026 00:49:03 +0200
+Subject: [PATCH] patch: nginx Vite UI asset locations and standalone gateway
+ rewrite
 
-Re-authored for eda-server-operator baseline (devel HEAD): the
-eda-ui nginx configmap moved access_log to http-level, so the 2.6 anchors
-shifted. Adds (eda-ui pod nginx): server-level security headers
-(X-Frame-Options DENY, X-Content-Type-Options nosniff); /assets/eda-logo.svg
--> /eda-logo.svg rewrite; and a standalone /api/gateway/v1/* -> /api/eda/v1/*
-rewrite gated on 'not ui_disabled'.
+Rebased for eda-server-operator 206b345e: upstream AAP-75247 (dbd4516f) now
+ships server-level and per-location HSTS / X-Frame-Options /
+X-Content-Type-Options security headers natively, so this patch only adds
+the /assets/eda-logo.svg -> /eda-logo.svg rewrite and the standalone
+/api/gateway/v1/* -> /api/eda/v1/* proxy (gated on 'not ui_disabled', with
+proxy_hide_header matching upstream's /api/eda block).
 ---
  roles/eda/templates/eda.configmap.yaml.j2 | 26 +++++++++++++++++++++++
  1 file changed, 26 insertions(+)
 
 diff --git a/roles/eda/templates/eda.configmap.yaml.j2 b/roles/eda/templates/eda.configmap.yaml.j2
-index a292455..5a93157 100644
+index 5540424..81a003f 100644
 --- a/roles/eda/templates/eda.configmap.yaml.j2
 +++ b/roles/eda/templates/eda.configmap.yaml.j2
-@@ -101,6 +101,10 @@ data:
-             server_name _;
-             server_tokens off;
- 
-+            # Security headers (server-level)
-+            add_header X-Frame-Options "DENY" always;
-+            add_header X-Content-Type-Options "nosniff" always;
-+
-             autoindex off;
- 
-             include mime.types;
-@@ -112,6 +116,28 @@ data:
- 
-             root /usr/share/nginx/html;
+@@ -117,6 +117,32 @@ data:
+             add_header X-Frame-Options "DENY" always;
+             add_header X-Content-Type-Options nosniff always;
  
 +            # Vite UI emits /assets/eda-logo.svg as an absolute path but the
 +            # file ships at /eda-logo.svg in the eda-ui image. Rewrite so the
@@ -51,6 +41,10 @@ index a292455..5a93157 100644
 +                proxy_set_header X-Forwarded-Proto $remote_scheme;
 +                proxy_set_header X-Forwarded-Port $server_port;
 +                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
++                # Hide upstream security headers (inherited from server level).
++                proxy_hide_header Strict-Transport-Security;
++                proxy_hide_header X-Frame-Options;
++                proxy_hide_header X-Content-Type-Options;
 +            }
 +            {% endif %}
 +

@@ -51,7 +51,7 @@ spec:
                 description: Name of the backup PVC
                 type: string
               backup_pvc_namespace:
-                description: (Deprecated) Namespace the PVC is in
+                description: (Deprecated) This field is ignored. The backup PVC and management pod are always created in the namespace of this custom resource.
                 type: string
               backup_storage_requirements:
                 description: Storage requirements for backup PVC (may be similar to existing postgres PVC backing up from)

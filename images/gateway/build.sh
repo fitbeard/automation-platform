@@ -19,9 +19,11 @@
 #   ./build.sh --push                              # Build multiarch (amd64+arm64) and push
 #   ./build.sh --no-cache                          # Force full rebuild (no Docker cache)
 #   PLATFORMS=linux/amd64 ./build.sh --push        # Push single arch to registry
-#   VERSION=2.6.20260422 ./build.sh                # Custom version tag
+#   VERSION=2.7.20261214 ./build.sh                # Custom version tag
 #   IMAGE_NAME=my-registry/gateway ./build.sh
 #   DAB_COMMIT=<sha> ./build.sh                    # Pin different DAB commit
+#   DEBRAND_DIR=/path/to/logos ./build.sh          # Custom brand SVG dir
+#   AP_NAME="My Platform" AP_SHORT_NAME="MP" ./build.sh
 
 set -euo pipefail
 
@@ -31,7 +33,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- "-source" OCI source (BSI, Apache-2.0; replaces SRPM) ----------
 # The gateway "-source" wrapper bundles BOTH the gateway app (aap-gateway) AND
-# the shared platform UI (aap-ui, branch 2.7.14) as submodules at its root — one
+# the shared platform UI (aap-ui, branch 2.7.16) as submodules at its root — one
 # extraction serves both. Pull it locally first (registry.redhat.io auth).
 # shellcheck source=extract-source-oci.sh
 . "${SCRIPT_DIR}/extract-source-oci.sh"
@@ -40,27 +42,26 @@ SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
 BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
 BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
 
-GATEWAY_SOURCE_IMAGE="${GATEWAY_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
+GATEWAY_SOURCE_IMAGE="${GATEWAY_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261214-1797468467-source}"
 GATEWAY_SOURCE_SUBPATH="aap-gateway"
 AAP_UI_SOURCE_SUBPATH="aap-ui"
 GATEWAY_EXTRACT_DIR="${SCRIPT_DIR}/.src-gateway"
 AAP_UI_DIR="${AAP_UI_DIR:-${SCRIPT_DIR}/aap-ui}"
 
-VERSION="${VERSION:-2.7.20261116}"
+VERSION="${VERSION:-2.7.20261214}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/gateway}"
 IMAGE_TAG="${IMAGE_TAG:-$VERSION}"
 BUILD_DIR="${BUILD_DIR:-${SCRIPT_DIR}/gateway-src}"
+DEBRAND_DIR="${DEBRAND_DIR:-${SCRIPT_DIR}/debrand}"
+AP_NAME="${AP_NAME:-Automation Platform}"
+AP_SHORT_NAME="${AP_SHORT_NAME:-AP}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="gateway-multiarch"
 
 # Gateway sets EMAIL_ENFORCEMENT_VIA_SERIALIZER = True on its User model.
-# DAB's email-enforcement signals landed on devel 2026-05-06 (d5100f6), so at
-# our 4f7889a8 pin (2026-11-12) DAB reads this flag — consistent with gateway's
-# own _validate_email_change serializer + reverse-sync GetOrCreateProcessor
-# (both enforce the same policy). No behavior conflict. 4f7889a8 is the public
-# devel commit nearest the 2.6.20261116 SRPM cut (2026-11-09), kept in parity
-# with the AWX 4.7.20 + EDA 1.2.15 refresh.
-DAB_COMMIT="${DAB_COMMIT:-4f7889a86d6479217e81d99fc46dadd5ea763432}"
+# 477d8f5d is the public devel commit on 2026-12-14 (matching the 2.7.20261214
+# cut), kept in parity with the AWX 4.8.16 + EDA 1.3.17 refresh.
+DAB_COMMIT="${DAB_COMMIT:-477d8f5d4b58546e3875767210263bc4886f0005}"
 
 # --- Pre-flight --------------------------------------------------------------
 
@@ -95,10 +96,12 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-echo "=== AAP Gateway rebuild from -source OCI (automation-gateway ${VERSION}) ==="
+echo "=== Gateway rebuild from -source OCI (automation-gateway ${VERSION}) ==="
 echo "  Version:     ${VERSION}"
 echo "  Image:       ${IMAGE_NAME}:${IMAGE_TAG}"
 echo "  DAB commit:  ${DAB_COMMIT}"
+echo "  Brand:       ${AP_NAME} (${AP_SHORT_NAME})"
+echo "  Debrand dir: ${DEBRAND_DIR}"
 if [ "${PUSH}" = true ]; then
     echo "  Platforms:   ${PLATFORMS}"
 elif [ -n "${LOCAL_PLATFORM}" ]; then
@@ -197,15 +200,14 @@ echo ""
 # -------------------------------------------------------------------
 # 8. Debrand platform UI (custom assets + remove trademarks)
 # -------------------------------------------------------------------
-echo "=> Debranding platform UI..."
+echo "=> Debranding platform UI (${AP_NAME} / ${AP_SHORT_NAME})..."
 PLATFORM_DIR="${BUILD_DIR}/aap-ui/platform"
-DEBRAND_DIR="${SCRIPT_DIR}/debrand"
 
-# 8.0 Derive the upstream vendor token from the vendor's OWN distributed
-# source instead of hardcoding it here — this keeps the published build
-# script free of the trademark literal. The shared AboutModal ships a
-# "Copyright {{fullYear}} <VENDOR>, Inc." line; a structural capture pulls
-# <VENDOR> into shell vars used by every debrand replacement below.
+# 8.0 Derive the upstream vendor token and short brand acronym from the
+# vendor's OWN distributed source instead of hardcoding them here — this keeps
+# the published build script free of trademark literals.
+#   - <VENDOR> from shared AboutModal ("Copyright {{fullYear}} <VENDOR>, Inc.")
+#   - <BRAND_SHORT> from initials of <title> in platform/index.html
 ABOUTMODAL="${BUILD_DIR}/aap-ui/frontend/common/AboutModal.tsx"
 VENDOR="$(grep -ohE 'Copyright \{\{fullYear\}\} .+, Inc\.' "${ABOUTMODAL}" 2>/dev/null \
     | head -1 | sed -E 's/^Copyright \{\{fullYear\}\} (.+), Inc\..*/\1/')"
@@ -217,10 +219,47 @@ fi
 VENDOR_CAMEL="$(printf '%s' "${VENDOR}" | tr -d ' ')"                              # spaces removed
 VENDOR_SLUG="$(printf '%s' "${VENDOR}" | tr '[:upper:]' '[:lower:]' | tr -d ' ')"  # lowercased, no spaces
 VENDOR_USCORE="$(printf '%s' "${VENDOR}" | tr ' ' '_')"                            # spaces -> underscores
-echo "   (derived vendor token: ${#VENDOR} chars)"
+
+BRAND_SHORT="$(python3 - "${PLATFORM_DIR}/index.html" <<'PY'
+import re, sys
+m = re.search(r'<title>([^<]+)</title>', open(sys.argv[1], encoding='utf-8').read())
+if not m:
+    raise SystemExit(1)
+words = [w for w in m.group(1).strip().split() if w and w[0].isalpha()]
+print("".join(w[0].upper() for w in words))
+PY
+)"
+if [ -z "${BRAND_SHORT}" ]; then
+    echo "   ERROR: could not derive brand acronym from ${PLATFORM_DIR}/index.html."
+    exit 1
+fi
+echo "   (derived vendor token: ${#VENDOR} chars, acronym: ${#BRAND_SHORT} chars)"
+
+# Helper: copy an SVG asset; if it is our default text-wordmark template
+# (>Automation Platform</text>) and AP_NAME is customized, substitute AP_NAME
+# and widen viewBox proportionally so long names never clip. Custom graphical
+# SVGs supplied via DEBRAND_DIR pass through verbatim.
+copy_brand_svg() {
+    local src="$1" dst="$2"
+    AP_NAME="${AP_NAME}" python3 - "$src" "$dst" <<'PY'
+import html, os, re, shutil, sys
+src, dst = sys.argv[1], sys.argv[2]
+ap_name = os.environ["AP_NAME"]
+text = open(src, encoding="utf-8").read()
+if ">Automation Platform</text>" in text and ap_name != "Automation Platform":
+    escaped = html.escape(ap_name, quote=False)
+    text = text.replace(">Automation Platform</text>", f">{escaped}</text>")
+    if len(ap_name) > 19:
+        width = max(1010, int(len(ap_name) * 54))
+        text = re.sub(r'viewBox="0 0 \d+ 120"', f'viewBox="0 0 {width} 120"', text, count=1)
+    open(dst, "w", encoding="utf-8").write(text)
+else:
+    shutil.copyfile(src, dst)
+PY
+}
 
 # 8a. Overwrite the platform brand assets IN PLACE with debranded ones.
-# Renamed the "aap-logo.svg" set to platform-logo*.svg + platform-icon.svg
+# Renamed the brand asset set to platform-logo*.svg + platform-icon.svg
 # (masthead imports platform-logo.svg + platform-icon.svg; login imports
 # platform-logo-login.svg; About + favicon reference them by URL). Overwriting the
 # files keeps every import/URL working with no source edits — no rename needed.
@@ -230,30 +269,32 @@ echo "   (derived vendor token: ${#VENDOR} chars)"
 #   - platform-icon.svg (collapsed nav + favicon): neutral community icon
 for sub in assets public; do
     dir="${PLATFORM_DIR}/${sub}"
-    [ -f "${dir}/platform-logo.svg" ]       && cp "${DEBRAND_DIR}/ap-logo.svg"        "${dir}/platform-logo.svg"
-    [ -f "${dir}/platform-logo-white.svg" ] && cp "${DEBRAND_DIR}/ap-logo-white.svg"  "${dir}/platform-logo-white.svg"
-    [ -f "${dir}/platform-logo-login.svg" ] && cp "${DEBRAND_DIR}/ap-logo.svg"        "${dir}/platform-logo-login.svg"
-    [ -f "${dir}/platform-icon.svg" ]       && cp "${DEBRAND_DIR}/community-icon.svg" "${dir}/platform-icon.svg"
+    [ -f "${dir}/platform-logo.svg" ]       && copy_brand_svg "${DEBRAND_DIR}/ap-logo.svg"       "${dir}/platform-logo.svg"
+    [ -f "${dir}/platform-logo-white.svg" ] && copy_brand_svg "${DEBRAND_DIR}/ap-logo-white.svg" "${dir}/platform-logo-white.svg"
+    [ -f "${dir}/platform-logo-login.svg" ] && copy_brand_svg "${DEBRAND_DIR}/ap-logo.svg"       "${dir}/platform-logo-login.svg"
+    [ -f "${dir}/platform-icon.svg" ]       && cp "${DEBRAND_DIR}/community-icon.svg"            "${dir}/platform-icon.svg"
 done
 # About modal uses <img src> (currentColor does NOT apply to <img>), so dark theme
 # needs an explicitly-white asset served from public/.
-cp "${DEBRAND_DIR}/ap-logo-white.svg" "${PLATFORM_DIR}/public/platform-logo-white.svg"
+copy_brand_svg "${DEBRAND_DIR}/ap-logo-white.svg" "${PLATFORM_DIR}/public/platform-logo-white.svg"
 
 # 8b. PlatformMasthead.tsx — pair the community icon with the masthead wordmark +
-# repoint the vendor docs link. The logo (platform-logo.svg) and collapsed icon
-# (platform-icon.svg) assets are handled by the 8a overwrite; PlatformIcon is already
-# imported, so we just wrap the expanded wordmark with it (parity with the login and
-# with the vendor lockup, which pairs an icon with the product name).
-# Render the masthead brand as the community icon + an HTML text wordmark (explicit
-# font-size). Two reasons we don't reuse the SVG/?react here:
-#   - the wide 1-line SVG wordmark was width-constrained by MastheadLogo -> tiny, so
-#     HTML text (not width-scaled) gives a controlled, readable size;
-#   - the ?react/svgr icon import strips the SVG's fill colors (themed via
-#     currentColor) -> the community icon vanished against the masthead, so we point
-#     an <img> at the served /platform-icon.svg (colors intact, no svgr).
-# ("Automation Platform" is our neutral product name.)
-sedi "s|<PlatformLogo style={{ height: 48 }} />|<span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}><img src=\"/platform-icon.svg\" alt=\"\" style={{ height: 30, width: 30 }} /><span style={{ fontSize: '22px', fontWeight: 600, whiteSpace: 'nowrap' }}>Automation Platform</span></span>|" \
-    "${PLATFORM_DIR}/main/PlatformMasthead.tsx"
+# repoint the vendor docs link.
+AP_NAME="${AP_NAME}" python3 - "${PLATFORM_DIR}/main/PlatformMasthead.tsx" <<'PY'
+import html, os, sys
+p = sys.argv[1]
+ap_name = html.escape(os.environ["AP_NAME"], quote=False)
+text = open(p, encoding="utf-8").read()
+old = "<PlatformLogo style={{ height: 48 }} />"
+new = (
+    "<span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>"
+    "<img src=\"/platform-icon.svg\" alt=\"\" style={{ height: 30, width: 30 }} />"
+    f"<span style={{{{ fontSize: '22px', fontWeight: 600, whiteSpace: 'nowrap' }}}}>{ap_name}</span>"
+    "</span>"
+)
+assert old in text, f"masthead anchor not found in {p}"
+open(p, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
 # Repoint the docs link (matched structurally on any access.<host>.com/documentation URL).
 # Exclude the template-literal/JSX terminators (backtick, } ) from the char class so the
 # greedy match stops at the URL boundary — the link lives inside a `...` template literal.
@@ -341,21 +382,38 @@ ABOUT_TSX
 # Also debrand the brand-image alt text.
 sedi "s|<Logo style={{ color: 'white' }} />|<span style={{ display: 'flex', alignItems: 'center', gap: '20px' }}><img src=\"/platform-icon.svg\" alt=\"\" style={{ height: 64, width: 64 }} /><Logo style={{ color: 'white' }} /></span>|" \
     "${PLATFORM_DIR}/main/PlatformLogin.tsx"
-sedi "s|process.env.PRODUCT as unknown as string|'Automation Platform'|" \
-    "${PLATFORM_DIR}/main/PlatformLogin.tsx"
+AP_NAME="${AP_NAME}" python3 - "${PLATFORM_DIR}/main/PlatformLogin.tsx" "${PLATFORM_DIR}/index.html" <<'PY'
+import html, json, os, re, sys
+login_p, idx_p = sys.argv[1], sys.argv[2]
+ap_name = os.environ["AP_NAME"]
 
-# 8e. index.html — debrand the <title> (structural product-name collapse). The
-# favicon reference (href="/platform-icon.svg") is left as-is; 8a overwrites that
-# asset file with the neutral community icon.
-sedi -E 's|<title>([A-Z][a-z]+ )+Automation Platform</title>|<title>Automation Platform</title>|' \
-    "${PLATFORM_DIR}/index.html"
+text = open(login_p, encoding="utf-8").read()
+text = text.replace("process.env.PRODUCT as unknown as string", json.dumps(ap_name))
+open(login_p, "w", encoding="utf-8").write(text)
+
+idx = open(idx_p, encoding="utf-8").read()
+idx, n = re.subn(
+    r"<title>([A-Z][a-z]+ )+Automation Platform</title>",
+    lambda _: f"<title>{html.escape(ap_name, quote=False)}</title>",
+    idx,
+    count=1,
+)
+assert n == 1, f"expected 1 <title> match in {idx_p}, got {n}"
+open(idx_p, "w", encoding="utf-8").write(idx)
+PY
 
 # Product-name normalizer: collapse a run of leading Capitalized brand words
-# immediately before "Automation Platform" down to just "Automation Platform"
-# (e.g. "<Vendor> <Brand> Automation Platform" -> "Automation Platform"). Purely
-# structural — carries neither the vendor nor the full product-name literal.
+# immediately before "Automation Platform" down to AP_NAME. Purely structural —
+# carries neither the vendor nor the full product-name literal.
 debrand_product_name() {
-    sedi -E 's|([A-Z][a-z]+ )+Automation Platform|Automation Platform|g' "$1"
+    AP_NAME="${AP_NAME}" python3 - "$1" <<'PY'
+import os, re, sys
+p = sys.argv[1]
+ap_name = os.environ["AP_NAME"]
+text = open(p, encoding="utf-8").read()
+text = re.sub(r"(?:[A-Z][a-z]+ )+Automation Platform", lambda _: ap_name, text)
+open(p, "w", encoding="utf-8").write(text)
+PY
 }
 
 # 8f. SubscriptionWizard.tsx — normalize product name + vendor references
@@ -530,6 +588,47 @@ sedi 's/Object\.keys(awxConfig\.license_info)\.length/true/' \
 sedi "s|element: <SubscriptionWizard onSuccess={() => void navigate('/settings/subscription')} />|element: <SubscriptionDetails />|" \
     "${PLATFORM_DIR}/main/usePlatformNavigation.tsx"
 
+# 8o. Debrand user-facing short-name strings across platform + embedded UIs
+#     using the build-time derived BRAND_SHORT acronym (zero brand literals).
+BRAND_SHORT="${BRAND_SHORT}" AP_NAME="${AP_NAME}" AP_SHORT_NAME="${AP_SHORT_NAME}" python3 - "${BUILD_DIR}/aap-ui" <<'PY'
+import os, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+old_s = os.environ["BRAND_SHORT"]
+ap_name = os.environ["AP_NAME"]
+new_s = os.environ["AP_SHORT_NAME"]
+phrases = [
+    (f"using {old_s} authentication", f"using {new_s} authentication"),
+    (f"access {old_s} resources", f"access {new_s} resources"),
+    (f"{old_s} Administrator", f"{new_s} Administrator"),
+    (f"{old_s} Platform CA Certificate", f"{ap_name} CA Certificate"),
+    (f"jobs on {old_s}", f"jobs on {new_s}"),
+    (f"Monthly {old_s} cost", f"Monthly {new_s} cost"),
+    (f"to run {old_s}.", f"to run {new_s}."),
+]
+targets = [
+    root / "platform/access/oauth-applications/OAuthApplicationForm.tsx",
+    root / "frontend/common/access/components/ResourceUserAccess.tsx",
+    root / "frontend/awx/access/credentials/components/HashiCorpVaultOidcInfoSection.tsx",
+    root / "frontend/awx/analytics/automation-dashboard/components/DashboardMainTableCard.tsx",
+    root / "frontend/awx/analytics/automation-dashboard/components/DashboardTableToolbarRow.tsx",
+]
+# Also update any i18next locale JSON files so keys/values stay consistent
+for loc in root.rglob("locales/*/translation.json"):
+    targets.append(loc)
+changed = 0
+for fp in targets:
+    if not fp.is_file():
+        continue
+    text = fp.read_text(encoding="utf-8")
+    new_text = text
+    for old_p, new_p in phrases:
+        new_text = new_text.replace(old_p, new_p)
+    if new_text != text:
+        fp.write_text(new_text, encoding="utf-8")
+        changed += 1
+print(f"   Debranded short-name phrases in {changed} UI/locale files")
+PY
+
 echo "   Done."
 echo ""
 
@@ -566,7 +665,7 @@ fi
 # 8.5a — ship debranded static assets, then drop the upstream vendor ones
 # (globs match the vendor Logo-*.svg / Product_icon-*.png; our ap-logo-white
 # + community-icon use different prefixes so they survive the rm).
-cp "${DEBRAND_DIR}/ap-logo-white.svg" "${GW_STATIC_IMAGES}/ap-logo-white.svg"
+copy_brand_svg "${DEBRAND_DIR}/ap-logo-white.svg" "${GW_STATIC_IMAGES}/ap-logo-white.svg"
 cp "${DEBRAND_DIR}/community-icon.svg" "${GW_STATIC_IMAGES}/community-icon.svg"
 rm -f "${GW_STATIC_IMAGES}"/Logo-*.svg "${GW_STATIC_IMAGES}"/Product_icon-*.png
 
@@ -575,8 +674,14 @@ rm -f "${GW_STATIC_IMAGES}"/Logo-*.svg "${GW_STATIC_IMAGES}"/Product_icon-*.png
 #   and the API-guide help link (any https://help.<host>.com/ URL).
 sedi -E "s|images/Logo-[A-Za-z0-9_.-]+\.svg|images/ap-logo-white.svg|" \
     "${GW_API_TEMPLATE}"
-sedi -E 's|alt="AAP Platform"|alt="Automation Platform"|' \
-    "${GW_API_TEMPLATE}"
+AP_NAME="${AP_NAME}" python3 - "${GW_API_TEMPLATE}" <<'PY'
+import html, os, re, sys
+p = sys.argv[1]
+ap_name = html.escape(os.environ["AP_NAME"], quote=True)
+text = open(p, encoding="utf-8").read()
+text = re.sub(r'alt="[A-Z]{2,4} Platform"', lambda _: f'alt="{ap_name}"', text)
+open(p, "w", encoding="utf-8").write(text)
+PY
 sedi -E "s|images/Product_icon-[A-Za-z0-9_.-]+\.png|images/community-icon.svg|" \
     "${GW_API_TEMPLATE}"
 sedi -E 's|href="https://help\.[a-z]+\.com/"|href="https://docs.ansible.com/"|' \
@@ -671,6 +776,7 @@ echo ""
 BUILDX_ARGS=(
     -f "${SCRIPT_DIR}/Dockerfile"
     --build-arg "BASE_IMAGE=${BASE_IMAGE}"
+    --build-arg "AP_NAME=${AP_NAME}"
     --build-arg VERSION="${VERSION}"
     --build-arg SETUPTOOLS_SCM_PRETEND_VERSION="${VERSION}"
     -t "${IMAGE_NAME}:${IMAGE_TAG}"

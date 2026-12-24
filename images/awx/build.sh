@@ -2,10 +2,9 @@
 #
 #
 # Why the vendor "-source" OCI and not upstream git clone:
-#   automation-controller 4.8.14 ships commit 463c7e64 from a non-public
-#   vendor branch — the materialized awx tree diverges from public ansible/awx
-#   devel by ~162 files at the cut date (downstream security guards, cache.py,
-#   a metrics-utility migration), so it is NOT a clean public pull.
+#   automation-controller 4.8.16 ships from a non-public vendor branch — the
+#   materialized awx tree diverges from public ansible/awx devel at the cut date,
+#   so it is NOT a clean public pull.
 #
 #   No longer publishes SRPMs — the only source channel is the per-
 #   component build-source-image (BSI) "-source" OCI. Inside it, the Konflux
@@ -26,11 +25,13 @@
 #   ./build.sh --no-cache                          # Force full rebuild (no Docker cache)
 #   PLATFORMS=linux/amd64 ./build.sh --push        # Push single arch to registry
 #   VERSION=27.0.0 ./build.sh                      # Override image tag
+#   AP_NAME="My Platform" AP_SHORT_NAME="MP" ./build.sh
+#   DEBRAND_DIR=/path/to/logos ./build.sh          # Optional custom logo overlay (logo-login.svg, favicon.ico, favicon.svg)
 #
 # Prereq: the two "-source" images must be pulled locally first (needs
 # registry.redhat.io auth):
-#   docker pull registry.redhat.io/ansible-automation-platform-27/controller-rhel9:4.8.14-1794542126-source
-#   docker pull registry.redhat.io/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source
+#   docker pull registry.redhat.io/ansible-automation-platform-27/controller-rhel9:4.8.16-1796945413-source
+#   docker pull registry.redhat.io/ansible-automation-platform-27/gateway-rhel9:2.7.20261214-1797468467-source
 #
 
 set -euo pipefail
@@ -52,12 +53,12 @@ BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
 BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
 
 # Controller app source: materialized awx tree lives at <wrapper>/sources/tower
-AWX_SOURCE_IMAGE="${AWX_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/controller-rhel9:4.8.14-1794542126-source}"
+AWX_SOURCE_IMAGE="${AWX_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/controller-rhel9:4.8.16-1796945413-source}"
 AWX_SOURCE_SUBPATH="sources/tower"
 
 # Shared platform UI (@ansible/ui): bundled only in the gateway "-source", at
 # <wrapper>/aap-ui. The controller "-source" ships no UI (headless since 2.5+).
-AAP_UI_SOURCE_IMAGE="${AAP_UI_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
+AAP_UI_SOURCE_IMAGE="${AAP_UI_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261214-1797468467-source}"
 AAP_UI_SOURCE_SUBPATH="aap-ui"
 
 # Scratch dirs for the two extractions (wiped each run).
@@ -71,20 +72,16 @@ AWX_LOGOS_COMMIT="bae4e6cfd16f5e7b814ed873a2fef68b6d90a354"
 AWX_LOGOS_DIR="${AWX_LOGOS_DIR:-${SCRIPT_DIR}/awx-logos}"
 
 # DAB commit on public ansible/django-ansible-base — devel commit nearest
-# cut. The controller "-source" vendors DAB at branch 2.7.20261116
-# (non-public); the nearest public devel commit on/before 2026-11-16 is
-# 4f7889a8 ("[AAP-102150] Update python cryptography", 2026-11-12) — no public
-# devel commits landed in the 11-12..11-16 window, so this is the exact nearest
-# point (and the same pin the 2.6 wave used, keeping JWT/resource-server parity
-# across AWX/EDA/gateway). We chase public devel rather than vendoring the exact
-# tree to keep the chain public; the -source DAB tree is Apache-2.0 and could be
-# vendored instead if an exact pin is ever required.
-DAB_COMMIT="4f7889a86d6479217e81d99fc46dadd5ea763432"
+# cut. The controller/gateway "-source" vendors DAB at branch 2.7.20261214
+# (non-public); the nearest public devel commit on 2026-12-14 is
+# 477d8f5d ("AAP-104360: Shared bulk-insert utility...", 2026-12-14), kept in
+# parity across AWX/EDA/gateway for JWT/resource-server interop.
+DAB_COMMIT="477d8f5d4b58546e3875767210263bc4886f0005"
 
 # --- Image configuration -----------------------------------------------------
 
 # Version scheme tracks the awx major per AAP line: 25.x = controller
-# 4.7.11, 26.x = controller 4.7.16/4.7.20. controller 4.8.14
+# 4.7.11, 26.x = controller 4.7.16/4.7.20. controller 4.8.x
 # → 27.0.0 (new AP minor = new awx major).
 VERSION="${VERSION:-27.0.0}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/awx}"
@@ -92,12 +89,15 @@ IMAGE_TAG="${IMAGE_TAG:-$VERSION}"
 
 BUILD_DIR="${BUILD_DIR:-${SCRIPT_DIR}/awx-src}"
 AAP_UI_DIR="${AAP_UI_DIR:-${SCRIPT_DIR}/aap-ui}"
+DEBRAND_DIR="${DEBRAND_DIR:-}"
+AP_NAME="${AP_NAME:-Automation Platform}"
+AP_SHORT_NAME="${AP_SHORT_NAME:-AP}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="awx-multiarch"
 
 # DAB setuptools_scm pretend version. Matches the vendored DAB branch date for
-# cut (2.7.20261116); DAB commit 4f7889a8 is the nearest public devel.
-DAB_PRETEND_VERSION="${DAB_PRETEND_VERSION:-2.7.20261116}"
+# cut (2.7.20261214); DAB commit 477d8f5d is the nearest public devel.
+DAB_PRETEND_VERSION="${DAB_PRETEND_VERSION:-2.7.20261214}"
 
 # --- Pre-flight --------------------------------------------------------------
 
@@ -125,11 +125,13 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-echo "=== AWX Rebuild from -source OCI (controller 4.8.14) ==="
+echo "=== AWX Rebuild from -source OCI (controller 4.8.16) ==="
 echo "  Source:    ${AWX_SOURCE_IMAGE##*/}"
 echo "  UI source: ${AAP_UI_SOURCE_IMAGE##*/}"
 echo "  Version:   ${VERSION}"
 echo "  Image:     ${IMAGE_NAME}:${IMAGE_TAG}"
+echo "  Brand:     ${AP_NAME} (${AP_SHORT_NAME})"
+[ -n "${DEBRAND_DIR}" ] && echo "  Debrand:   ${DEBRAND_DIR}"
 if [ "${PUSH}" = true ]; then
     echo "  Platforms: ${PLATFORMS}"
 elif [ -n "${LOCAL_PLATFORM}" ]; then
@@ -231,8 +233,8 @@ echo "=> Rewriting requirements_git.txt to public HTTPS pins..."
 cat > requirements/requirements_git.txt << REQUIREMENTS_GIT
 certifi @ git+https://github.com/ansible/system-certifi.git@5aa52ab91f9d579bfe52b5acf30ca799f1a563d9
 django-ansible-base[feature-flags,jwt-consumer,rbac,resource-registry,rest-filters] @ git+https://github.com/ansible/django-ansible-base.git@${DAB_COMMIT}
-awx-plugins-core[credentials-github-app] @ git+https://github.com/ansible/awx-plugins.git@4332fe3012b6317f680cd35e381e646058d7cfc2
-awx-plugins-interfaces @ git+https://github.com/ansible/awx_plugins.interfaces.git@a36102ff9a42ac3ebc3fe489cc65c4cc619a46bd
+awx-plugins-core[credentials-github-app] @ git+https://github.com/ansible/awx-plugins.git@a8831623df1e54ac2b7101ddc8d5eea0892166f3
+awx-plugins-interfaces @ git+https://github.com/ansible/awx_plugins.interfaces.git@d501c586defae4519a3150d6e0d1cf84df70636e
 REQUIREMENTS_GIT
 # Clear any leaked credentials file
 : > requirements/requirements_git.credentials.txt
@@ -255,23 +257,12 @@ echo ""
 #    --only-severity critical,high` = 5C/67H). Bumps below are the residual
 #    findings with a stable wheel fix and no major-version / resolution-cap risk.
 # -------------------------------------------------------------------
-echo "=> Re-applying residual CVE bumps (post-scan, 4.8.14)..."
+echo "=> Re-applying residual CVE bumps (4.8.16; aiohttp/yarl/pyasn1/msgpack/azure-core/drf now upstream)..."
 REQFILE="requirements/requirements.txt"
 
-# HIGH×11: aiohttp 3.14.3 -> 3.14.4. aiohttp 3.14.4 needs yarl>=1.25.1, so co-bump
-# yarl 1.22.0 -> 1.25.1 (4.8.14 ships 1.22.0; a lone aiohttp bump is a
-# ResolutionImpossible). propcache 0.4.1 already satisfies yarl's >=0.2.1.
-sedi 's/^aiohttp\[speedups\]==3.14.3$/aiohttp[speedups]==3.14.4/' "$REQFILE"
-sedi 's/^yarl==1.22.0$/yarl==1.25.1/' "$REQFILE"
-
-# HIGH×4: pyasn1 0.6.4 -> 0.6.5 (algorithmic-complexity).
-sedi 's/^pyasn1==0.6.4$/pyasn1==0.6.5/' "$REQFILE"
-
-# HIGH×3: msgpack 1.1.1 -> 1.2.3 (use-after-free / mem-leak; fix >=1.2.1).
-sedi 's/^msgpack==1.1.1$/msgpack==1.2.3/' "$REQFILE"
-
-# HIGH: azure-core 1.35.1 -> 1.38.0 (CVE-2026-21226 untrusted deserialization).
-sedi 's/^azure-core==1.35.1$/azure-core==1.38.0/' "$REQFILE"
+# CRITICAL + HIGH: Django 5.2.17 -> 5.2.20 (CVE-2026-132092, CVE-2026-124827;
+# patch within 5.2 LTS, matching gateway and eda-server).
+sedi 's/^django==5\.2\.17$/django==5.2.20/' "$REQFILE"
 
 # HIGH: dynaconf 3.2.12 -> 3.2.13 (patch fix).
 sedi 's/^dynaconf==3.2.12$/dynaconf==3.2.13/' "$REQFILE"
@@ -398,18 +389,19 @@ echo ""
 #     product name (our debrand convention), dropping the mark + link.
 # -------------------------------------------------------------------
 echo "=> Debranding browsable-API footer (api.html)..."
-python3 -c "
-import re
+AP_NAME="${AP_NAME}" python3 - <<'PY'
+import html, os, re
 f = 'awx/templates/rest_framework/api.html'
-c = open(f).read()
+c = open(f, encoding='utf-8').read()
+ap_name = html.escape(os.environ['AP_NAME'], quote=False)
 # Replace the footer-copyright div's inner content (a vendor copyright line with a
 # trademark hyperlink) STRUCTURALLY — anchored on the CSS class, with a wildcard
 # body — so the vendor mark/URL is never written into our source.
-pat = re.compile(r'(<div class=\"col-sm-6 footer-copyright\">).*?(</div>)', re.S)
-c2, n = pat.subn(r'\1\n        Automation Platform\n      \2', c, count=1)
+pat = re.compile(r'(<div class="col-sm-6 footer-copyright">).*?(</div>)', re.S)
+c2, n = pat.subn(lambda m: f"{m.group(1)}\n        {ap_name}\n      {m.group(2)}", c, count=1)
 assert n == 1, 'footer-copyright div not found in api.html'
-open(f, 'w').write(c2)
-"
+open(f, 'w', encoding='utf-8').write(c2)
+PY
 echo "   Done."
 echo ""
 
@@ -421,14 +413,22 @@ echo ""
 #     left untouched (historical inventory-source labels tied to DB state).
 # -------------------------------------------------------------------
 echo "=> Debranding residual product-name literals in awx source..."
-for f in awx/main/utils/common.py awx/main/utils/licensing.py awx/playbooks/action_plugins/insights.py; do
-    [ -f "$f" ] && sedi -E 's|([A-Z][a-z]+ )+Automation Platform|Automation Platform|g' "$f"
-done
+AP_NAME="${AP_NAME}" python3 - <<'PY'
+import os, pathlib, re
+ap_name = os.environ['AP_NAME']
+for rel in ('awx/main/utils/common.py', 'awx/main/utils/licensing.py', 'awx/playbooks/action_plugins/insights.py'):
+    p = pathlib.Path(rel)
+    if p.is_file():
+        text = p.read_text(encoding='utf-8')
+        p.write_text(re.sub(r'(?:[A-Z][a-z]+ )+Automation Platform', lambda _: ap_name, text), encoding='utf-8')
+PY
 echo "   Done."
 echo ""
 
 # -------------------------------------------------------------------
 # 7. Copy official AWX logos into the UI source + static media dirs.
+#    If DEBRAND_DIR is set, overlay any custom logo-login.svg / favicon.ico /
+#    favicon.svg found there on top of the community awx-logos defaults.
 # -------------------------------------------------------------------
 echo "=> Copying AWX logos into UI build sources..."
 cp "${AWX_LOGOS_DIR}/awx/ui/client/assets/logo-login.svg" "${AAP_UI_DIR}/frontend/assets/awx-logo.svg" 2>/dev/null || true
@@ -436,6 +436,12 @@ cp "${AWX_LOGOS_DIR}/awx/ui/client/assets/favicon.ico"    "${AAP_UI_DIR}/fronten
 cp "${AWX_LOGOS_DIR}/awx/ui/client/assets/favicon.svg"    "${AAP_UI_DIR}/frontend/assets/awx-icon.svg" 2>/dev/null || true
 # Vite copies public/ verbatim into dist/ — replace the angry-potato icon there too
 cp "${AWX_LOGOS_DIR}/awx/ui/client/assets/favicon.svg"    "${AAP_UI_DIR}/frontend/awx/public/awx-icon.svg" 2>/dev/null || true
+if [ -n "${DEBRAND_DIR}" ] && [ -d "${DEBRAND_DIR}" ]; then
+    [ -f "${DEBRAND_DIR}/logo-login.svg" ] && cp "${DEBRAND_DIR}/logo-login.svg" "${AAP_UI_DIR}/frontend/assets/awx-logo.svg"
+    [ -f "${DEBRAND_DIR}/favicon.ico" ]    && cp "${DEBRAND_DIR}/favicon.ico"    "${AAP_UI_DIR}/frontend/awx/favicon.ico"
+    [ -f "${DEBRAND_DIR}/favicon.svg" ]    && cp "${DEBRAND_DIR}/favicon.svg"    "${AAP_UI_DIR}/frontend/assets/awx-icon.svg" \
+                                           && cp "${DEBRAND_DIR}/favicon.svg"    "${AAP_UI_DIR}/frontend/awx/public/awx-icon.svg"
+fi
 echo "   Done."
 echo ""
 
@@ -467,9 +473,48 @@ echo ""
 #     Stale translation entries in locales/<lang>/translation.json fall
 #     through to the new English source string (i18next default behavior).
 # -------------------------------------------------------------------
-echo "=> Debranding About modal trademark in aap-ui..."
+echo "=> Debranding About modal trademark and short-name UI phrases in aap-ui..."
 # Structural match on "Copyright {{fullYear}} <anything>, Inc." — no vendor literal.
 sedi -E 's|Copyright \{\{fullYear\}\} .+, Inc\.|{{fullYear}}|g' "${AAP_UI_DIR}/frontend/common/AboutModal.tsx"
+# Derive short brand acronym from platform/index.html <title> (zero brand literals)
+# and replace user-facing short-name strings in frontend/awx + frontend/common.
+AP_NAME="${AP_NAME}" AP_SHORT_NAME="${AP_SHORT_NAME}" python3 - "${AAP_UI_DIR}" <<'PY'
+import os, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+idx = root / "platform/index.html"
+m = re.search(r"<title>([^<]+)</title>", idx.read_text(encoding="utf-8"))
+assert m, f"could not derive brand acronym from {idx}"
+old_s = "".join(w[0].upper() for w in m.group(1).strip().split() if w and w[0].isalpha())
+ap_name = os.environ["AP_NAME"]
+new_s = os.environ["AP_SHORT_NAME"]
+phrases = [
+    (f"{old_s} Administrator", f"{new_s} Administrator"),
+    (f"{old_s} Platform CA Certificate", f"{ap_name} CA Certificate"),
+    (f"jobs on {old_s}", f"jobs on {new_s}"),
+    (f"Monthly {old_s} cost", f"Monthly {new_s} cost"),
+    (f"to run {old_s}.", f"to run {new_s}."),
+]
+targets = [
+    root / "frontend/common/access/components/ResourceUserAccess.tsx",
+    root / "frontend/awx/access/credentials/components/HashiCorpVaultOidcInfoSection.tsx",
+    root / "frontend/awx/analytics/automation-dashboard/components/DashboardMainTableCard.tsx",
+    root / "frontend/awx/analytics/automation-dashboard/components/DashboardTableToolbarRow.tsx",
+]
+for loc in root.rglob("locales/*/translation.json"):
+    targets.append(loc)
+changed = 0
+for fp in targets:
+    if not fp.is_file():
+        continue
+    text = fp.read_text(encoding="utf-8")
+    new_text = text
+    for old_p, new_p in phrases:
+        new_text = new_text.replace(old_p, new_p)
+    if new_text != text:
+        fp.write_text(new_text, encoding="utf-8")
+        changed += 1
+print(f"   Debranded short-name phrases in {changed} UI/locale files")
+PY
 echo "   Done."
 echo ""
 
@@ -510,6 +555,7 @@ cd "${SCRIPT_DIR}"
 BUILDX_ARGS=(
     -f "${SCRIPT_DIR}/Dockerfile"
     --build-arg "BASE_IMAGE=${BASE_IMAGE}"
+    --build-arg "AP_NAME=${AP_NAME}"
     --build-arg "VERSION=${VERSION}"
     --build-arg "SETUPTOOLS_SCM_PRETEND_VERSION=${VERSION}"
     --build-arg "DAB_PRETEND_VERSION=${DAB_PRETEND_VERSION}"

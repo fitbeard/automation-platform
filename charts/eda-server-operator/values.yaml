@@ -6,7 +6,7 @@ replicaCount: 1
 # -- Operator container image
 image:
   repository: quay.io/fitbeard/automation-platform/eda-server-operator
-  tag: 2.7-1794591068.0
+  tag: 2.7-1797549890.1
   pullPolicy: IfNotPresent
 
 # -- Pull secrets for private registries hosting the operator/EDA/EDA-UI images
@@ -34,8 +34,8 @@ leaderElection:
 #    chain so users can deploy an EDA CR without restating image fields.
 #    Empty string skips the env var (falls back to upstream-baked default).
 relatedImages:
-  eda: quay.io/fitbeard/automation-platform/eda-server:1.3.15
-  edaUi: quay.io/fitbeard/automation-platform/eda-ui:2.7.14
+  eda: quay.io/fitbeard/automation-platform/eda-server:1.3.17
+  edaUi: quay.io/fitbeard/automation-platform/eda-ui:2.7.16
   edaInitContainer: docker.io/rockylinux/rockylinux:9-minimal
   edaRedis: ""                # default: quay.io/sclorg/redis-6-c9s:c9s (NOTE: amd64-only —
                               #   no arm64 manifest; runs under emulation on arm64 hosts.

@@ -9,21 +9,38 @@ FROM ${BASE_IMAGE} AS ui-builder
 # Use the distro-provided npm to bootstrap Node 20 LTS (required for Vite build)
 RUN dnf install -y nodejs && npm install -g n && n 20
 
+ARG AP_NAME="Automation Platform"
+
 # Copy platform UI source (placed in build context by build.sh)
 COPY aap-ui/ /tmp/aap-ui/
 # `npm install` (not `npm ci`): the vendor's Cachi2-wired lockfile was stripped
 # in build.sh so deps resolve from the public npm registry (.npmrc guards kept).
 RUN cd /tmp/aap-ui && npm install
-RUN cd /tmp/aap-ui/platform && NODE_OPTIONS=--max-old-space-size=8192 npx vite build
+RUN cd /tmp/aap-ui/platform && APPLICATION_NAME="${AP_NAME}" NODE_OPTIONS=--max-old-space-size=8192 npx vite build
 
 # Debrand the built platform UI bundle: collapse "<Vendor> <Brand> Automation Platform"
-# -> "Automation Platform" across the compiled JS/CSS and the i18next locale JSON
+# -> "${AP_NAME}" across the compiled JS/CSS and the i18next locale JSON
 # (locales/<lang>/translation.json). Operating on the built output catches product-name
 # strings from platform components, the embedded AWX/EDA/Hub UIs (e.g. the HashiCorp
 # Vault OIDC config panel), and any pulled in from bundled dependencies, in one
 # structural pass. The mark is never written here.
-RUN find /tmp/aap-ui/platform/dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.map' \) \
-      -exec sed -i -E 's|([A-Z][a-z]+ )+Automation Platform|Automation Platform|g' {} +
+RUN AP_NAME="${AP_NAME}" node -e '\
+const fs = require("fs"), path = require("path"); \
+const apName = process.env.AP_NAME; \
+const rx = /(?:[A-Z][a-z]+ )+Automation Platform/g; \
+const exts = new Set([".js", ".css", ".json", ".map"]); \
+function walk(dir) { \
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) { \
+    const fp = path.join(dir, ent.name); \
+    if (ent.isDirectory()) walk(fp); \
+    else if (exts.has(path.extname(ent.name))) { \
+      const src = fs.readFileSync(fp, "utf8"); \
+      const out = src.replace(rx, () => apName); \
+      if (out !== src) fs.writeFileSync(fp, out, "utf8"); \
+    } \
+  } \
+} \
+walk("/tmp/aap-ui/platform/dist");'
 
 # =============================================================================
 # Python Builder stage: install Python deps into a venv

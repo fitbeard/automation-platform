@@ -60,8 +60,8 @@
 #
 # Env overrides:
 #   IMAGE_NAME=...       # default: quay.io/fitbeard/automation-platform/ansible-ai-connect-operator
-#   IMAGE_TAG=...        # default: 2.7-1794591068.0
-#   BASELINE_COMMIT=...  # default: d65c4144...
+#   IMAGE_TAG=...        # default: 2.7-1797549890.1
+#   BASELINE_COMMIT=...  # default: 9d6ce6b7...
 #   QUAY_REGISTRY=...    # default: quay.io
 #   BASE_IMAGE_TAG=...   # default: v1.42.3
 #   BASE_IMAGE=...       # default: ${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}
@@ -80,7 +80,7 @@ UPSTREAM_URL="https://github.com/ansible/ansible-ai-connect-operator"
 # this was the ONE operator stuck pre-v1.40 in 2.6. Public main stays upstream-pure
 # `mcpconnect.ansible.com/AnsibleMCPConnect` (matches our gateway-op cascade, which
 # inverts the 2.7 downstream `mcpserver` rename via unpatch.sh), so NO downstreamify.
-BASELINE_COMMIT="${BASELINE_COMMIT:-d65c414489567b9559d968add538b4c52c94b9e8}"
+BASELINE_COMMIT="${BASELINE_COMMIT:-9d6ce6b71d9060dd45b0d0948be3ec9697815920}"
 
 CHERRY_PICKS=()
 
@@ -103,7 +103,7 @@ for arg in "$@"; do
     esac
 done
 
-VERSION="${VERSION:-2.7-1794591068.0}"
+VERSION="${VERSION:-2.7-1797549890.1}"
 QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
 BASE_IMAGE_TAG="${BASE_IMAGE_TAG:-v1.42.3}"
 BASE_IMAGE="${BASE_IMAGE:-${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}}"

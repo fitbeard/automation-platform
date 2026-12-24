@@ -22,7 +22,7 @@ removes ResourceMixin / legacy *_role query filters.
 
 --- a/ansible_base/rest_filters/rest_framework/field_lookup_backend.py
 +++ b/ansible_base/rest_filters/rest_framework/field_lookup_backend.py
-@@ -254,7 +254,13 @@ class FieldLookupBackend(BaseFilterBackend):
+@@ -258,7 +258,13 @@ class FieldLookupBackend(BaseFilterBackend):
                          try:
                              args.append(Q(pk__in=queryset.model.access_ids_qs(request.user, role_name)))
                          except RuntimeError as e:

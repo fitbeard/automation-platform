@@ -20,12 +20,16 @@ index 7eb8753..cc5f3a0 100644
              }
  
              location = /healthz {
-@@ -144,14 +144,14 @@ data:
+@@ -154,18 +154,18 @@ data:
  
              # UI files
              location ~* \.(json|woff|woff2|jpe?g|png|gif|ico|svg|css|js)$ {
 -                root /var/lib/ansible-automation-platform/platform/ui;
 +                root /opt/aap_gateway/platform_ui;
+                 # Repeat security headers here because nginx does not merge add_header directives from parent contexts.
+                 add_header Strict-Transport-Security max-age=15768000 always;
+                 add_header X-Frame-Options "DENY" always;
+                 add_header X-Content-Type-Options nosniff always;
                  add_header Cache-Control "public, max-age=31536000, s-maxage=31536000, immutable";
                  try_files $uri =404;
              }
@@ -36,4 +40,4 @@ index 7eb8753..cc5f3a0 100644
 +                root /opt/aap_gateway/platform_ui;
                  autoindex off;
                  expires off;
-                 add_header Cache-Control "public, max-age=0, s-maxage=0, must-revalidate" always;
+                 # Repeat security headers here because nginx does not merge add_header directives from parent contexts.

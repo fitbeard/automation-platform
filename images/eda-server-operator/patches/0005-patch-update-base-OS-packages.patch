@@ -1,0 +1,28 @@
+From 7b8d2bf90813a91905ae9a391b30fa3d6650caaf Mon Sep 17 00:00:00 2001
+From: AAP Rebuild <aap-rebuild-bot@localhost>
+Date: Thu, 24 Dec 2026 11:15:46 +0200
+Subject: [PATCH] patch: update base OS packages in Dockerfile
+
+Run microdnf update --nodocs -y && microdnf clean all as root before
+switching back to USER 1001 (matching awx-operator), clearing stale base OS
+RPM CVEs from the ansible-operator base image.
+---
+ Dockerfile | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/Dockerfile b/Dockerfile
+index 0fd8692..f8eea88 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,5 +1,11 @@
+ FROM quay.io/operator-framework/ansible-operator:v1.42.3
+ 
++USER root
++RUN microdnf update --nodocs -y && \
++    microdnf clean all
++
++USER 1001
++
+ ARG DEFAULT_EDA_VERSION
+ ARG DEFAULT_EDA_UI_VERSION
+ ARG OPERATOR_VERSION
