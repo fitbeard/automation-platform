@@ -6,7 +6,7 @@ replicaCount: 1
 # -- Operator container image
 image:
   repository: quay.io/fitbeard/automation-platform/ansible-ai-connect-operator
-  tag: 2.7-1794591068.0
+  tag: 2.7-1797549890.1
   pullPolicy: IfNotPresent
 
 # -- Pull secrets for private registries
@@ -37,7 +37,7 @@ leaderElection:
 relatedImages:
   # Pinned to a specific git-sha-tagged build. Bump when build-mcp-server
   # rebuilds against a newer ansible/aap-mcp-server upstream commit.
-  mcpServer: quay.io/fitbeard/automation-platform/mcp-server:174a0801
+  mcpServer: quay.io/fitbeard/automation-platform/mcp-server:625f8e99
 
 # -- Optional kube-rbac-proxy sidecar exposing /metrics behind authn/authz.
 #     operator base (ansible-operator v1.42.3) REMOVED kube-rbac-proxy

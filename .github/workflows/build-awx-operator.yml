@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Set image tag'
         required: true
-        default: '2.7-1794591068.0'
+        default: '2.7-1797549890.1'
       awx-tag:
         description: 'Set AWX image tag'
         required: true

@@ -34,8 +34,8 @@
 #
 # Env overrides:
 #   IMAGE_NAME=...       # default: quay.io/fitbeard/automation-platform/eda-server-operator
-#   IMAGE_TAG=...        # default: 2.7-1794591068.0
-#   BASELINE_COMMIT=...  # default: 9120da27dbd1
+#   IMAGE_TAG=...        # default: 2.7-1797549890.1
+#   BASELINE_COMMIT=...  # default: 206b345e8696
 #   QUAY_REGISTRY=...    # default: quay.io
 #   BASE_IMAGE_TAG=...   # default: v1.42.3
 #   BASE_IMAGE=...       # default: ${QUAY_REGISTRY}/operator-framework/ansible-operator:${BASE_IMAGE_TAG}
@@ -56,7 +56,7 @@ UPSTREAM_URL="https://github.com/ansible/eda-server-operator"
 # AND upstream now ships pod affinity natively (roles/eda/defaults affinity:{} +
 # deployment templates), so our wave-2 patch 0004 (own affinity impl) is DROPPED.
 # Bump this pin as upstream advances.
-BASELINE_COMMIT="${BASELINE_COMMIT:-9120da27dbd1}"
+BASELINE_COMMIT="${BASELINE_COMMIT:-206b345e86962e86e0510b89ab64c4ad2380a9b6}"
 
 # ansible-operator base image (devel HEAD Dockerfile = v1.42.3, the native base).
 QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
@@ -85,9 +85,9 @@ for arg in "$@"; do
     esac
 done
 
-VERSION="${VERSION:-2.7-1794591068.0}"
-DEFAULT_EDA_VERSION="${DEFAULT_EDA_VERSION:-1.3.15}"
-DEFAULT_EDA_UI_VERSION="${DEFAULT_EDA_UI_VERSION:-2.7.14}"
+VERSION="${VERSION:-2.7-1797549890.1}"
+DEFAULT_EDA_VERSION="${DEFAULT_EDA_VERSION:-1.3.17}"
+DEFAULT_EDA_UI_VERSION="${DEFAULT_EDA_UI_VERSION:-2.7.16}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/eda-server-operator}"
 IMAGE_TAG="${IMAGE_TAG:-$VERSION}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"

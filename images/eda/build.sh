@@ -30,9 +30,9 @@ SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
 BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
 BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9}"
 
-EDA_SOURCE_IMAGE="${EDA_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/eda-controller-rhel9:1794560971-source}"
+EDA_SOURCE_IMAGE="${EDA_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/eda-controller-rhel9:1796996990-source}"
 EDA_SOURCE_SUBPATH="aap-eda-controller"
-AP_UI_SOURCE_IMAGE="${AP_UI_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261116-1794543629-source}"
+AP_UI_SOURCE_IMAGE="${AP_UI_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9:2.7.20261214-1797468467-source}"
 AP_UI_SOURCE_SUBPATH="aap-ui"
 
 # Scratch extraction dirs (wiped each run)
@@ -44,16 +44,16 @@ BUILD_DIR="${BUILD_DIR:-${SCRIPT_DIR}/eda-src}"
 AP_UI_DIR="${AP_UI_DIR:-${SCRIPT_DIR}/ap-ui}"
 
 # DAB commit on public ansible/django-ansible-base. Vendors DAB at branch
-# 2.7.20261116 (non-public); the nearest public devel commit on/before 2026-11-16
-# is 4f7889a8 (2026-11-12) — the SAME pin as the 2.7 controller, for cross-
+# 2.7.20261214 (non-public); the nearest public devel commit on 2026-12-14
+# is 477d8f5d — the SAME pin as the 2.7 controller and gateway, for cross-
 # component DAB parity (resource-server/JWT interop when controller + EDA share a
 # cluster). EDA installs DAB via pip from this SHA (Dockerfile); the app source
 # does not bundle DAB.
-DAB_COMMIT="4f7889a86d6479217e81d99fc46dadd5ea763432"
+DAB_COMMIT="477d8f5d4b58546e3875767210263bc4886f0005"
 
-# Image configuration (eda 1.3.15, ui branch 2.7.14)
-VERSION="${VERSION:-1.3.15}"
-UI_VERSION="${UI_VERSION:-2.7.14}"
+# Image configuration (eda 1.3.17, ui branch 2.7.16)
+VERSION="${VERSION:-1.3.17}"
+UI_VERSION="${UI_VERSION:-2.7.16}"
 EDA_IMAGE_NAME="${EDA_IMAGE_NAME:-quay.io/fitbeard/automation-platform/eda-server}"
 EDA_IMAGE_TAG="${EDA_IMAGE_TAG:-$VERSION}"
 UI_IMAGE_NAME="${UI_IMAGE_NAME:-quay.io/fitbeard/automation-platform/eda-ui}"

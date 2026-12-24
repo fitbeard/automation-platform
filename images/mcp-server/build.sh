@@ -27,6 +27,9 @@
 #   IMAGE_TAG=...         # default: <short-sha>
 #   BASE_REGISTRY=...     # default: docker.io
 #   BASE_IMAGE=...        # default: ${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal
+#   AP_NAME=...           # default: Automation Platform
+#   AP_SHORT_NAME=...     # default: AP
+#   MCP_SERVER_NAME=...   # default: lowercased AP_SHORT_NAME (ap)
 
 set -euo pipefail
 
@@ -47,9 +50,9 @@ DUMB_INIT_DIR="${SCRIPT_DIR}/deps/dumb-init"
 # Pin policy (VENDOR-PARITY): newest public main (SDK v2 + skills) + public
 # aap-skills. The exact vendor source commit (78e5738) is non-public, so we pin
 # public main HEAD, which is the public SDK-v2 tree the vendor's build tracks.
-#   - aap-mcp-server 174a0801 (2026-11-03, "#213 skills admin control") — SDK v2,
-#     Express 5, loadSkills() from @modelcontextprotocol/server/ext/skills/node.
-#   - aap-skills 1090eb3 (2026-11-06) — the SKILL.md packages + shared context/.
+#   - aap-mcp-server 625f8e99 (2026-12-14, "#221" / "#220 job template update tools")
+#     — SDK v2, Express 5, loadSkills() from @modelcontextprotocol/server/ext/skills/node.
+#   - aap-skills 0eee3ac6 (2026-12-03) — the SKILL.md packages + shared context/.
 # The server reads skills from SKILLS_PATH (default /app/skills) + SHARED_CONTEXT_PATH
 # (/app/context); skills_enabled defaults to FALSE upstream, so the Dockerfile sets
 # SKILLS_ENABLED=true (we bundle them, matching the vendor 2.7 build).
@@ -62,10 +65,10 @@ DUMB_INIT_DIR="${SCRIPT_DIR}/deps/dumb-init"
 # revision). CVE overrides must be re-audited for SDK v2 (express 5) after build.
 
 MCP_SERVER_URL="https://github.com/ansible/aap-mcp-server"
-MCP_SERVER_SHA="${MCP_SERVER_SHA:-174a08018c31b69279f1bfb2ed245ab57c86abd2}"
+MCP_SERVER_SHA="${MCP_SERVER_SHA:-625f8e999b8748cc218ad13ff0f1a122586caab5}"
 
 AAP_SKILLS_URL="https://github.com/ansible/aap-skills"
-AAP_SKILLS_SHA="${AAP_SKILLS_SHA:-1090eb3e2fb649fa09dc301bd0fd9bf11c29d6bc}"
+AAP_SKILLS_SHA="${AAP_SKILLS_SHA:-0eee3ac698fd630dfe146cada86e7c89beab9a7b}"
 
 DUMB_INIT_URL="https://github.com/Yelp/dumb-init"
 DUMB_INIT_TAG="${DUMB_INIT_TAG:-v1.2.5}"
@@ -92,6 +95,9 @@ done
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/mcp-server}"
 BASE_REGISTRY="${BASE_REGISTRY:-docker.io}"
 BASE_IMAGE="${BASE_IMAGE:-${BASE_REGISTRY}/rockylinux/rockylinux:9-minimal}"
+AP_NAME="${AP_NAME:-Automation Platform}"
+AP_SHORT_NAME="${AP_SHORT_NAME:-AP}"
+MCP_SERVER_NAME="${MCP_SERVER_NAME:-$(printf '%s' "${AP_SHORT_NAME}" | tr '[:upper:]' '[:lower:]')}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER_NAME="mcp-server-multiarch"
 
@@ -156,8 +162,36 @@ assert n == 1, "content_discovery toolset block not found"
 open(f, 'w').write(c)
 print("    galaxy + lightspeed disabled; content_discovery removed")
 PY
-rm -f "$SRC_DIR/data/galaxy-openapi.json" "$SRC_DIR/data/lightspeed.json"
-echo "    removed data/galaxy-openapi.json + data/lightspeed.json"
+rm -f "$SRC_DIR/data/galaxy-openapi.json" "$SRC_DIR/data/lightspeed.json" "$SRC_DIR/data/controller-schema-old.json"
+echo "    removed data/galaxy-openapi.json + data/lightspeed.json + unused data/controller-schema-old.json"
+
+# --- Debrand bundled OpenAPI metadata (structural, zero brand literals) ------
+# Normalize product-name prose in controller/gateway OpenAPI descriptions to
+# AP_NAME and gateway-schema info title/description to "<AP_SHORT_NAME> gateway API",
+# preserving all operationIds, URL paths, schema keys, and external integration names.
+echo "==> Debranding OpenAPI metadata (${AP_NAME} / ${AP_SHORT_NAME}, server=${MCP_SERVER_NAME})"
+AP_NAME="${AP_NAME}" AP_SHORT_NAME="${AP_SHORT_NAME}" python3 - "$SRC_DIR/data" <<'PY'
+import json, os, pathlib, re, sys
+data_dir = pathlib.Path(sys.argv[1])
+ap_name = os.environ["AP_NAME"]
+short = os.environ["AP_SHORT_NAME"]
+rx = re.compile(r"(?:[A-Z][a-z]+ )+Automation Platform")
+
+for fname in ("controller-schema.json", "gateway-schema.json"):
+    p = data_dir / fname
+    if not p.is_file():
+        continue
+    text = p.read_text(encoding="utf-8")
+    text = rx.sub(lambda _: ap_name, text)
+    if fname == "gateway-schema.json":
+        obj = json.loads(text)
+        info = obj.get("info", {})
+        for k in ("title", "description"):
+            if isinstance(info.get(k), str):
+                info[k] = re.sub(r"^[A-Z]{2,4} gateway API$", f"{short} gateway API", info[k])
+        text = json.dumps(obj, indent=2) + "\n"
+    p.write_text(text, encoding="utf-8")
+PY
 
 if [[ $PREP_ONLY -eq 1 ]]; then
     echo "==> --prep-only: skipping docker build"
@@ -173,6 +207,7 @@ BUILD_ARGS=(
     -t "${IMAGE_NAME}:latest"
     -f "${SCRIPT_DIR}/Dockerfile"
     --build-arg "BASE_IMAGE=${BASE_IMAGE}"
+    --build-arg "MCP_SERVER_NAME=${MCP_SERVER_NAME}"
 )
 
 if [[ $PUSH -eq 1 ]]; then

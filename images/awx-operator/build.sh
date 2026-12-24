@@ -45,12 +45,10 @@ SRC_DIR="${SCRIPT_DIR}/src"
 # --- Upstream pin ------------------------------------------------------------
 
 UPSTREAM_URL="https://github.com/ansible/awx-operator"
-# devel HEAD at the cut (2026-11-19, "[AAP-95285] use
-# operator_sdk.util.k8s_event for failure events" #2146). Contains the full
-# v1.40+ migration (5fb6bb7) + all 17 commits the 2.6 build cherry-picked +
-# the NetworkPolicy/metrics-utility/backup-label fixes 2.6 skipped (all are
-# in the 2.7 era). Bump this pin as upstream advances.
-BASELINE_COMMIT="${BASELINE_COMMIT:-023470e}"
+# devel HEAD at the cut (2026-12-18, "Fix ansible-core 2.19/2.20 compatibility
+# issues (#2165)", includes CVE-2026-92982 markUnsafe, cross-namespace postgres
+# ingress #2147, and backup/restore namespace pin #2167). Bump as upstream advances.
+BASELINE_COMMIT="${BASELINE_COMMIT:-6b6eb172bd6c4683e00e1efd71c1011746e1cd47}"
 
 # ansible-operator base image pinned into the upstream Dockerfile's FROM.
 # v1.42.3 is the native base for the devel-HEAD Dockerfile (ubi-minimal +
@@ -88,7 +86,7 @@ for arg in "$@"; do
     esac
 done
 
-VERSION="${VERSION:-2.7-1794591068.0}"
+VERSION="${VERSION:-2.7-1797549890.1}"
 DEFAULT_AWX_VERSION="${DEFAULT_AWX_VERSION:-27.0.0}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/fitbeard/automation-platform/awx-operator}"
 IMAGE_TAG="${IMAGE_TAG:-$VERSION}"

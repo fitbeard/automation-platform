@@ -6,7 +6,7 @@ replicaCount: 1
 # -- Operator container image
 image:
   repository: quay.io/your-namespace/ap-gateway-operator
-  tag: 2.7-1794591068.0
+  tag: 2.7-1797549890.1
   pullPolicy: IfNotPresent
 
 # -- Pull secrets for private registries hosting the operator/gateway/envoy/postgres/redis images
@@ -37,7 +37,7 @@ leaderElection:
 #    chain so users can deploy an AAP CR without restating image fields.
 #    Empty string skips the env var (falls back to upstream-baked default).
 relatedImages:
-  gateway: quay.io/fitbeard/automation-platform/gateway:2.7.20261116
+  gateway: quay.io/fitbeard/automation-platform/gateway:2.7.20261214
   #  gateway-proxy targets envoy v1.36 (the gateway's envoy config is
   # written for v1.36.x; vendor builds from istio-proxyv2 1.31.x, we use stock).
   gatewayProxy: docker.io/envoyproxy/envoy:v1.36-latest

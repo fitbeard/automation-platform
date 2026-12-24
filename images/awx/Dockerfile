@@ -112,16 +112,23 @@ RUN cd /tmp/aap-ui && VERSION="${VERSION}" npm install && \
     (cp /tmp/aap-ui/frontend/assets/awx-icon.svg /tmp/src/awx/ui/build/awx/awx-icon.svg 2>/dev/null || true) && \
     rm -rf /tmp/aap-ui
 
+ARG AP_NAME="Automation Platform"
+
 # Debrand the built UI bundle: collapse "<Vendor> <Brand> Automation Platform" ->
-# "Automation Platform" across the compiled JS/CSS assets AND the i18next locale
+# "${AP_NAME}" across the compiled JS/CSS assets AND the i18next locale
 # files (locales/<lang>/translation.json — i18next renders values straight from
 # these, and uses the English sentence as the lookup key, so both the .js keys and
 # the .json keys/values must collapse identically to stay consistent). Operating on
 # the built output (not the TSX source) catches product-name strings from our own
 # components (e.g. the HashiCorp Vault OIDC config panel) AND any pulled in from
 # bundled dependencies, in a single structural pass. The mark is never written here.
-RUN find /tmp/src/awx/ui/build/awx -type f \( -name '*.js' -o -name '*.css' -o -name '*.json' \) \
-      -exec sed -i -E 's|([A-Z][a-z]+ )+Automation Platform|Automation Platform|g' {} +
+RUN AP_NAME="${AP_NAME}" python3.12 -c '\
+import os, pathlib, re; \
+ap_name = os.environ["AP_NAME"]; \
+rx = re.compile(r"(?:[A-Z][a-z]+ )+Automation Platform"); \
+[p.write_text(rx.sub(lambda _: ap_name, p.read_text(encoding="utf-8", errors="ignore")), encoding="utf-8") \
+ for p in pathlib.Path("/tmp/src/awx/ui/build/awx").rglob("*") \
+ if p.is_file() and p.suffix in (".js", ".css", ".json")]'
 
 # Build sdist with HEADLESS=yes to skip Makefile UI targets.
 RUN HEADLESS=yes make sdist && /var/lib/awx/venv/awx/bin/pip install dist/awx.tar.gz
@@ -132,14 +139,21 @@ RUN HEADLESS=yes make sdist && /var/lib/awx/venv/awx/bin/pip install dist/awx.ta
 #     (drives X-API-Product-Name, the upgrade page, ...).
 #   - credentials/plugins.py + inventory/plugins.py: credential-type / inventory
 #     field labels + help_text that surface in the UI create-credential wizards.
-# Structural collapse "<Vendor> <Brand> Automation Platform" -> "Automation Platform"
-# (the mark is never written here). detect_server_product_name stays != 'AWX', so the
-# full managed credential-type and inventory-source sets still load. Stale .pyc are
-# recompiled at runtime (mtime bump).
-RUN d="$(find /var/lib/awx/venv -type d -name awx_plugins | head -1)" && \
-    test -n "$d" && \
-    find "$d" -name '*.py' -exec sed -i -E 's|([A-Z][a-z]+ )+Automation Platform|Automation Platform|g' {} + && \
-    grep -q "'Automation Platform'" "$d/interfaces/_temporary_private_licensing_api.py"
+# Structural collapse "<Vendor> <Brand> Automation Platform" -> "${AP_NAME}"
+# (the mark is never written here). detect_server_product_name stays != 'AWX'
+# (unless AP_NAME is explicitly set to AWX), so the full managed credential-type
+# and inventory-source sets still load. Stale .pyc are recompiled at runtime.
+RUN AP_NAME="${AP_NAME}" python3.12 -c '\
+import os, pathlib, re; \
+ap_name = os.environ["AP_NAME"]; \
+rx = re.compile(r"(?:[A-Z][a-z]+ )+Automation Platform"); \
+dirs = list(pathlib.Path("/var/lib/awx/venv").rglob("awx_plugins")); \
+assert dirs, "awx_plugins package directory not found in venv"; \
+root = dirs[0]; \
+[p.write_text(rx.sub(lambda _: ap_name, p.read_text(encoding="utf-8")), encoding="utf-8") \
+ for p in root.rglob("*.py")]; \
+lic = (root / "interfaces/_temporary_private_licensing_api.py").read_text(encoding="utf-8"); \
+assert (f"\x27{ap_name}\x27" in lic or f"\"{ap_name}\"" in lic), f"expected {ap_name!r} in _temporary_private_licensing_api.py"'
 
 # Restore backward-compatible legacy role_level (*_role) filtering alongside DAB
 # RBAC permission codenames (issue #268) via images/awx/patches/0001-*.patch.

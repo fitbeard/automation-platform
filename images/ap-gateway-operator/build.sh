@@ -52,7 +52,7 @@ SRC_DIR="${SCRIPT_DIR}/src"
 . "${SCRIPT_DIR}/extract-source-oci.sh"
 SOURCE_REGISTRY="${SOURCE_REGISTRY:-registry.redhat.io}"
 QUAY_REGISTRY="${QUAY_REGISTRY:-quay.io}"
-GATEWAY_OP_SOURCE_IMAGE="${GATEWAY_OP_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9-operator:2.7-1794275922-source}"
+GATEWAY_OP_SOURCE_IMAGE="${GATEWAY_OP_SOURCE_IMAGE:-${SOURCE_REGISTRY}/ansible-automation-platform-27/gateway-rhel9-operator:2.7-1796974468-source}"
 GATEWAY_OP_SUBPATH="aap-gateway-operator"
 REGISTRY_HOST="${GATEWAY_OP_SOURCE_IMAGE%%/*}"
 GATEWAY_OP_EXTRACT_DIR="${SCRIPT_DIR}/.src-extract"
@@ -82,7 +82,7 @@ for arg in "$@"; do
     esac
 done
 
-VERSION="${VERSION:-2.7-1794591068.0}"
+VERSION="${VERSION:-2.7-1797549890.1}"
 IMAGE_NAME="${IMAGE_NAME:-quay.io/your-namespace/ap-gateway-operator}"
 IMAGE_TAG="${IMAGE_TAG:-$VERSION}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
