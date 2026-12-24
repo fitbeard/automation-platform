@@ -140,7 +140,7 @@ gateway_cluster_node_host_id: "{{ ansible_fqdn }}"
 
 gateway_hostname: "{{ undef(hint='You must specify a AP frontend address with protocol e.g. https://gateway.demo.io') }}"
 
-gateway_image_tag: 2.7.20261116
+gateway_image_tag: 2.7.20261214
 gateway_image: gateway
 gateway_image_registry: quay.io
 gateway_image_url: "{{ gateway_image_registry }}/fitbeard/automation-platform/{{ gateway_image }}:{{ gateway_image_tag }}"
@@ -232,6 +232,12 @@ ap_ca_key: ""
 # ap_ca_key_passphrase: ""
 
 ap_ca_trust_bundle: /etc/pki/tls/certs/ca-bundle.crt
+
+# Feature flags applied across Gateway, AWX, and EDA.
+# Left commented out by default because flags such as FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED
+# require Gateway and do not apply to standalone AWX/EDA deployments.
+# feature_flags:
+#   FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED: true
 
 common_docker_image: "docker.io/rockylinux/rockylinux:9"
 

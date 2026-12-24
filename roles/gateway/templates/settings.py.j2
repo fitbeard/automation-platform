@@ -43,6 +43,7 @@ CACHES['fallback']['LOCATION'] = '/var/cache/ansible-automation-platform/gateway
 
 LOGGING['loggers']['aap']['level'] = 'INFO'
 LOGGING['loggers']['ansible_base']['level'] = 'INFO'
+LOGGING['loggers']['aap.auth_audit']['level'] = 'INFO'
 
 GRPC_SERVER_PORT = '{{ gateway_control_plane_port }}'
 GRPC_SERVER_PROCESSES = {{ gateway_grpc_server_processes | int }}
@@ -58,3 +59,9 @@ FRONT_END_URL = '{{ gateway_hostname }}'
 {{ item.setting }} = {{ item.value }}
 {% endif %}
 {% endfor %}
+
+{% if feature_flags is defined %}
+{% for flag_name, flag_value in feature_flags.items() %}
+{{ flag_name | upper }} = {{ flag_value | bool }}
+{% endfor %}
+{% endif %}
