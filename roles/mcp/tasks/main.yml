@@ -1,0 +1,3 @@
+---
+- name: Include MCP node tasks
+  ansible.builtin.include_tasks: "{{ mcp_tasks }}.yml"

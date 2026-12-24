@@ -74,3 +74,11 @@
         tasks_from: migrate.yml
   tags:
     - migrate
+
+- name: Install MCP
+  hosts: mcp
+  become: true
+  roles:
+    - role: mcp
+      tags:
+        - mcp

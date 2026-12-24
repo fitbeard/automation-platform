@@ -27,6 +27,9 @@ gateway_hostname: "https://gateway.demo.io"
 
 eda_hostname: "https://eda.demo.io"
 
+mcp_no_log: "{{ awx_no_log }}"
+mcp_hostname: "https://mcp.demo.io"
+
 awx_receptor_signing_public_key: |
   -----BEGIN PUBLIC KEY-----
   MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsnXlZ236d2fv8kIaVgFM

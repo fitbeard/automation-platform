@@ -31,8 +31,8 @@ metadata is still published as `fitbeard.awx`.
 
 ## What is included
 
-- Docker Compose based Ansible roles for AWX, EDA, Gateway, HAProxy, Docker,
-  Root CA, and AWX settings.
+- Docker Compose based Ansible roles for AWX, EDA, Gateway, MCP, HAProxy,
+  Docker, Root CA, and AWX settings.
 - Demo inventories and playbooks for full Gateway mode, AWX standalone mode,
   and EDA standalone mode.
 - Rebuilt container image definitions for AWX, AWX EE, EDA, EDA decision
@@ -46,6 +46,7 @@ metadata is still published as `fitbeard.awx`.
 | `roles/awx` | Installs and upgrades AWX with Docker Compose, nginx, Redis, Postgres, TLS, and Receptor support. |
 | `roles/eda` | Installs and upgrades Event-Driven Ansible with API, workers, UI, Postgres, and TLS. |
 | `roles/gateway` | Installs and upgrades the Automation Platform Gateway and configures proxy/service resources. |
+| `roles/mcp` | Installs and upgrades the Automation Platform MCP server with Docker Compose, nginx, and TLS. |
 | `roles/haproxy` | Runs a simple HAProxy test frontend with generated or raw backend pools. |
 | `roles/tls` | Creates or imports the shared Automation Platform root CA and trust material. |
 | `roles/docker` | Installs/configures Docker for the demo hosts. |
@@ -110,6 +111,7 @@ The demo expects these public names to resolve to the HAProxy endpoint:
 - `awx.demo.io`
 - `eda.demo.io`
 - `gateway.demo.io`
+- `mcp.demo.io`
 
 The bundled `haproxy` role is for demo and testing topologies only. Production
 deployments should use a real load balancer, ingress controller, or platform
@@ -318,7 +320,8 @@ cd demo
 ansible-playbook -i inventory-gateway playbook-gateway.yml --diff \
   -e gateway_tasks=upgrade \
   -e awx_tasks=upgrade \
-  -e eda_tasks=upgrade
+  -e eda_tasks=upgrade \
+  -e mcp_tasks=upgrade
 ```
 
 For standalone deployments, set only the matching variable:

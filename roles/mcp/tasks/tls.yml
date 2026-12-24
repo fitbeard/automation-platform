@@ -1,0 +1,104 @@
+---
+- name: Set mcp hostname
+  ansible.builtin.set_fact:
+    _mcp_hostname: "{{ mcp_cluster_node_host_id }}"
+
+- name: Set mcp IPs
+  ansible.builtin.set_fact:
+    _mcp_ips: "{{ _mcp_ips | default([]) | union(['IP:' + item]) }}"
+  loop: "{{ ansible_all_ipv4_addresses + ansible_all_ipv6_addresses }}"
+
+- name: Set mcp main URL hostname
+  ansible.builtin.set_fact:
+    _mcp_main_url_hostname: '{{ mcp_hostname | urlsplit("hostname") }}'
+  when: mcp_hostname is defined and mcp_hostname != ""
+
+- name: Generate TLS certificate and key
+  when:
+    - mcp_tls_crt is not defined or mcp_tls_crt == ""
+    - mcp_tls_key is not defined or mcp_tls_key == ""
+  block:
+    - name: Install python-cryptography
+      ansible.builtin.package:
+        name: python3-cryptography
+
+    - name: Check the current mcp private key
+      ansible.builtin.stat:
+        path: "{{ mcp_directory }}/mcp.key"
+      register: _mcp_tls_key
+
+    - name: Generate a private key
+      community.crypto.openssl_privatekey:
+        path: "{{ mcp_directory }}/mcp.key"
+        mode: "0o440"
+        owner: "{{ mcp_uid }}"
+        group: "{{ mcp_gid }}"
+      no_log: "{{ mcp_no_log }}"
+      when: not _mcp_tls_key.stat.exists | bool
+
+    - name: Check the current mcp certificate
+      ansible.builtin.stat:
+        path: "{{ mcp_directory }}/mcp.crt"
+      register: _mcp_tls_cert
+
+    - name: Create the mcp TLS certificate
+      when: not _mcp_tls_cert.stat.exists | bool or (ap_ca_crt_result is defined and ap_ca_crt_result.changed)
+      block:
+        - name: Set subject alt name fact
+          ansible.builtin.set_fact:
+            _subject_alt_name: "{{ [_mcp_hostname | fitbeard.awx.subject_alt_name] | union(_mcp_ips) }}"
+
+        - name: Add mcp main url hostname to SAN list
+          ansible.builtin.set_fact:
+            _subject_alt_name: "{{ [_mcp_main_url_hostname | fitbeard.awx.subject_alt_name] | union(_subject_alt_name) }}"
+          when: mcp_hostname is defined and mcp_hostname != ""
+
+        - name: Generate a certificate signing request
+          community.crypto.openssl_csr_pipe:
+            common_name: "{{ _mcp_hostname }}"
+            country_name: "{{ ap_ca_country_name | default(omit) }}"
+            locality_name: "{{ ap_ca_locality_name | default(omit) }}"
+            organization_name: "{{ ap_ca_organization_name | default(omit) }}"
+            organizational_unit_name: "{{ ap_ca_organizational_unit_name | default(omit) }}"
+            state_or_province_name: "{{ ap_ca_state_or_province_name | default(omit) }}"
+            subject_alt_name: "{{ _subject_alt_name }}"
+            privatekey_path: "{{ mcp_directory }}/mcp.key"
+          no_log: "{{ mcp_no_log }}"
+          register: _mcp_tls_csr
+
+        - name: Generate a self signed x509 certificate
+          community.crypto.x509_certificate:
+            path: "{{ mcp_directory }}/mcp.crt"
+            csr_content: "{{ _mcp_tls_csr.csr }}"
+            privatekey_path: "{{ mcp_directory }}/mcp.key"
+            provider: ownca
+            ownca_path: "{{ ap_ca_directory }}/ca.crt"
+            ownca_privatekey_path: "{{ ap_ca_directory }}/ca.key"
+            ownca_privatekey_passphrase: "{{ ap_ca_key_passphrase | default(omit) }}"
+            mode: "0o640"
+            owner: "{{ mcp_uid }}"
+            group: "{{ mcp_gid }}"
+          register: mcp_tls_crt_result
+
+- name: Import TLS certificate and key
+  when:
+    - mcp_tls_crt is defined and mcp_tls_crt != ""
+    - mcp_tls_key is defined and mcp_tls_key != ""
+  block:
+    - name: Copy mcp TLS certificate
+      ansible.builtin.template:
+        src: mcp.crt.j2
+        dest: "{{ mcp_directory }}/mcp.crt"
+        mode: "0o640"
+        owner: "{{ mcp_uid }}"
+        group: "{{ mcp_gid }}"
+      register: mcp_tls_crt_result
+
+    - name: Copy mcp TLS key
+      ansible.builtin.template:
+        src: mcp.key.j2
+        dest: "{{ mcp_directory }}/mcp.key"
+        mode: "0o440"
+        owner: "{{ mcp_uid }}"
+        group: "{{ mcp_gid }}"
+      register: mcp_tls_key_result

@@ -1,0 +1,27 @@
+---
+- name: Import MCP configuration tasks
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Destroy MCP containers
+  community.docker.docker_compose_v2:
+    project_name: mcp
+    project_src: "{{ mcp_directory }}"
+    state: absent
+  when:
+    - mcp_configs is changed | bool
+      or (mcp_tls_crt_result is defined and mcp_tls_crt_result.changed)
+      or (mcp_tls_key_result is defined and mcp_tls_key_result.changed)
+      or ((ap_ca_crt_result is defined and ap_ca_crt_result.changed)
+      or (ap_custom_ca_crt_result is defined and ap_custom_ca_crt_result.changed))
+
+- name: Check if MCP container is running
+  community.docker.docker_container_info:
+    name: mcp
+  register: mcp_container_info
+
+- name: Start MCP containers
+  community.docker.docker_compose_v2:
+    project_name: mcp
+    project_src: "{{ mcp_directory }}"
+    renew_anon_volumes: "{{ not mcp_container_info.exists }}"
+    state: present
